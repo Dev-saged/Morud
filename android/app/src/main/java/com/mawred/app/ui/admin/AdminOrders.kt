@@ -14,6 +14,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -159,7 +165,7 @@ private fun AdminOrderDetail(vm: AdminOrdersViewModel, ui: AdminOrdersUi, d: Ord
     }
 }
 
-data class AdminProductsUi(val products: List<Product>? = null, val query: String = "", val busyId: String? = null, val error: String? = null, val info: String? = null, val show: String = "all") {
+data class AdminProductsUi(val products: List<Product>? = null, val query: String = "", val busyId: String? = null, val error: String? = null, val info: String? = null, val show: String = "all", val choice: ImageChoice? = null) {
     val draftsOnly get() = show == "drafts"
 }
 
@@ -168,8 +174,11 @@ data class Focus(val filter: String? = null, val id: String? = null, val query: 
 
 val PRODUCT_SHOW: Map<String, (Product) -> Boolean> = linkedMapOf("all" to { _ -> true }, "drafts" to { p -> !p.visible }, "available" to { p -> p.available }, "unavailable" to { p -> !p.available })
 
+/** نسختا الصورة المعروضتان للاختيار قبل الرفع. */
+class ImageChoice(val product: Product, val original: com.mawred.app.data.ImagePipeline.Variant, val cutout: com.mawred.app.data.ImagePipeline.Variant?)
+
 @HiltViewModel
-class AdminProductsViewModel @Inject constructor(private val catalog: CatalogRepository, private val admin: AdminRepository) : ViewModel() {
+class AdminProductsViewModel @Inject constructor(private val catalog: CatalogRepository, private val admin: AdminRepository, @dagger.hilt.android.qualifiers.ApplicationContext private val ctx: android.content.Context) : ViewModel() {
     private val _ui = MutableStateFlow(AdminProductsUi())
     val ui: StateFlow<AdminProductsUi> = _ui
     init { load() }
@@ -182,7 +191,22 @@ class AdminProductsViewModel @Inject constructor(private val catalog: CatalogRep
     fun publish(items: List<Product>) = run("all", "نُشر ${items.size} منتج") { items.forEach { admin.setVisible(it.id, true) } }
     fun publishOne(p: Product) = run(p.id, "نُشر المنتج") { admin.setVisible(p.id, true) }
     fun toggle(p: Product) = run(p.id, if (p.available) "صار غير متوفر" else "صار متوفراً") { admin.setAvailability(p.id, !p.available) }
-    fun image(p: Product, png: suspend () -> ByteArray) = run(p.id, "فُرّغت الصورة ورُفعت، تظهر للجميع الآن") { admin.addImage(p, png()) }
+    /** يجهز الأصلية والمفرّغة على الجهاز ثم يعرضهما للاختيار. */
+    fun prepare(p: Product, load: suspend () -> android.graphics.Bitmap) = viewModelScope.launch {
+        _ui.update { it.copy(busyId = p.id, error = null, info = null) }
+        try {
+            val (orig, cut) = withContext(Dispatchers.Default) { com.mawred.app.data.ImagePipeline.prepare(load()) { com.mawred.app.data.Cutout.foreground(it) } }
+            _ui.update { it.copy(busyId = null, choice = ImageChoice(p, orig, cut)) }
+        } catch (e: Exception) { _ui.update { it.copy(busyId = null, error = "تعذّر قراءة الصورة") } }
+    }
+    /** يحفظ النسخة المختارة في طابور الرفع: تُرفع فوراً إن توفرت الشبكة، وإلا عند عودتها. */
+    fun choose(v: com.mawred.app.data.ImagePipeline.Variant) {
+        val c = _ui.value.choice ?: return
+        com.mawred.app.data.ImageQueue.enqueue(ctx, c.product.id, v.main, v.thumb, v.cutout)
+        _ui.update { it.copy(choice = null, info = "حُفظت الصورة (${v.bytes / 1024} ك.ب) وستُرفع وحدها، حتى لو انقطع النت") }
+        viewModelScope.launch { kotlinx.coroutines.delay(4000); load() }
+    }
+    fun dismissChoice() = _ui.update { it.copy(choice = null) }
     private fun run(id: String, ok: String, block: suspend () -> Unit) = viewModelScope.launch {
         _ui.update { it.copy(busyId = id, error = null, info = null) }
         try { block(); load().join(); _ui.update { it.copy(busyId = null, info = ok) } }
@@ -197,13 +221,25 @@ fun AdminProductsScreen(vm: AdminProductsViewModel, padding: PaddingValues, canE
     LaunchedEffect(focus) { focus?.let { vm.focus(it); consumed() } }
     val ctx = LocalContext.current
     var target by remember { mutableStateOf<Product?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    var shot by remember { mutableStateOf<android.net.Uri?>(null) }
+    val pending by com.mawred.app.data.ImageQueue.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { com.mawred.app.data.ImageQueue.refresh(ctx) }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val p = target ?: return@rememberLauncherForActivityResult
-        if (uri != null) vm.image(p) {
-            val bmp = withContext(Dispatchers.IO) { ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, uri)) { dec, _, _ -> dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; dec.isMutableRequired = true } }
-            withContext(Dispatchers.Default) { Cutout.toPng(bmp) }
-        }
+        if (uri != null) vm.prepare(p) { withContext(Dispatchers.IO) { com.mawred.app.data.ImagePipeline.decode(ctx, uri) } }
     }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val p = target ?: return@rememberLauncherForActivityResult
+        val uri = shot
+        if (ok && uri != null) vm.prepare(p) { withContext(Dispatchers.IO) { com.mawred.app.data.ImagePipeline.decode(ctx, uri) } }
+    }
+    fun capture(p: Product) {
+        target = p
+        val f = java.io.File(java.io.File(ctx.cacheDir, "captures").apply { mkdirs() }, "p-${System.currentTimeMillis()}.jpg")
+        shot = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
+        camera.launch(shot!!)
+    }
+    ui.choice?.let { c -> ImageChoiceDialog(c, vm::choose, vm::dismissChoice) }
     val list = ui.products?.filter(PRODUCT_SHOW[ui.show] ?: { true })?.filter { ui.query.isBlank() || com.mawred.app.schema.SchemaEngine.normalize(it.name).contains(com.mawred.app.schema.SchemaEngine.normalize(ui.query)) || it.sku.contains(ui.query, true) }
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, padding.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
@@ -229,11 +265,48 @@ fun AdminProductsScreen(vm: AdminProductsViewModel, padding: PaddingValues, canE
                         Text(p.name, style = MaterialTheme.typography.titleSmall)
                         Text(Money.ltr(p.sku), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = Mawred.colors.mute)
                         if (!p.visible && canEdit) TextButton({ vm.publishOne(p) }, enabled = ui.busyId == null) { Text("مسودة · انشر", color = Mawred.colors.accentInk) }
-                        if (canEdit) TextButton({ target = p; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = ui.busyId == null) { Text(if (ui.busyId == p.id) "جارٍ التفريغ والرفع…" else "إضافة صورة مفرّغة") }
+                        if (p.id in pending) Text("صورة بانتظار الرفع", style = MaterialTheme.typography.labelMedium, color = Mawred.colors.accentInk)
+                        if (canEdit) Row {
+                            if (ui.busyId == p.id) Text("جارٍ تجهيز الصورة…", style = MaterialTheme.typography.bodySmall, color = Mawred.colors.mute, modifier = Modifier.padding(vertical = 12.dp))
+                            else {
+                                TextButton({ capture(p) }, enabled = ui.busyId == null) { Icon(com.mawred.app.ui.Icons.camera, null, Modifier.size(18.dp)); Text(" صوّر") }
+                                TextButton({ target = p; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = ui.busyId == null) { Icon(com.mawred.app.ui.Icons.image, null, Modifier.size(18.dp)); Text(" من الصور") }
+                            }
+                        }
                     }
                     Switch(p.available, { vm.toggle(p) }, enabled = ui.busyId == null)
                 }
             }
         }
     }
+}
+
+/** قبل/بعد: الأصلية أو المفرّغة، أو إلغاء. */
+@Composable
+private fun ImageChoiceDialog(c: ImageChoice, choose: (com.mawred.app.data.ImagePipeline.Variant) -> Unit, dismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(onDismissRequest = dismiss,
+        title = { Text("اختر نسخة الصورة") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        androidx.compose.foundation.Image(c.original.preview.asImageBitmap(), "الأصلية", Modifier.fillMaxWidth().aspectRatio(1f).background(androidx.compose.ui.graphics.Color.White, RoundedCornerShape(12.dp)))
+                        Text("الأصلية · ${c.original.bytes / 1024} ك.ب", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (c.cutout != null) {
+                            androidx.compose.foundation.Image(c.cutout.preview.asImageBitmap(), "مفرّغة", Modifier.fillMaxWidth().aspectRatio(1f).background(Mawred.colors.raised, RoundedCornerShape(12.dp)))
+                            Text("مفرّغة · ${c.cutout.bytes / 1024} ك.ب", style = MaterialTheme.typography.labelSmall)
+                        } else Text("التفريغ غير متاح لهذه الصورة أو على هذا الجهاز. الأصلية ستظهر بشكل مرتب.", style = MaterialTheme.typography.bodySmall, color = Mawred.colors.mute)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ choose(c.cutout ?: c.original) }) { Text(if (c.cutout != null) "استخدم المفرّغة" else "استخدم الصورة") } },
+        dismissButton = {
+            Row {
+                if (c.cutout != null) TextButton({ choose(c.original) }) { Text("الأصلية") }
+                TextButton(dismiss) { Text("إلغاء") }
+            }
+        })
 }

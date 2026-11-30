@@ -220,7 +220,7 @@ const ProductCard = memo(function ProductCard({ p, units, onAdd, delay, promo }:
   return (
     <article className={`card product${p.available ? '' : ' off'}`} style={delay ? { animationDelay: `${delay}ms` } : undefined}>
       {promo && <span className="promo-badge">{promo}</span>}
-      <button className="shelf tap" onClick={() => setDetails(true)} aria-label={`تفاصيل ${p.name}`}>{img ? <img src={`${API}/files/${img}`} alt="" loading="lazy" /> : <Icon name="box" size={48} />}</button>
+      <button className={`shelf tap${p.images?.[0]?.cutout === false ? ' photo' : ''}`} onClick={() => setDetails(true)} aria-label={`تفاصيل ${p.name}`}>{img ? <img src={`${API}/files/${img}`} alt="" loading="lazy" /> : <Icon name="box" size={48} />}</button>
       <h3><button className="name-btn" onClick={() => setDetails(true)}>{p.name}</button></h3>
       {details && <ProductSheet p={p} name={name} close={() => setDetails(false)} />}
       {p.units.length > 1 && <div className="units">{p.units.map((x) => <button key={x.unitId} className={x.unitId === u.unitId ? 'chip on' : 'chip'} onClick={() => { setUnit(x.unitId); setQty(x.minQtyMilli); }}>{name(x.unitId)}</button>)}</div>}

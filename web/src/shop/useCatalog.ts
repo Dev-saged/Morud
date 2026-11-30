@@ -5,7 +5,7 @@ import type { Api } from '../lib/api';
 import { cacheGet } from '../lib/offline';
 
 export interface Catalog {
-  products: Array<Product & { images?: Array<{ key: string; thumb: string }>; featured?: boolean; order?: number; description?: string }>;
+  products: Array<Product & { images?: Array<{ key: string; thumb: string; cutout?: boolean }>; featured?: boolean; order?: number; description?: string }>;
   categories: Array<{ id: string; name: string; order: number }>;
   units: Array<{ id: string; name: string }>;
   promotions?: Array<Promotion & { description?: string; terms?: string }>;

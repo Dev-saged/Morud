@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
@@ -26,12 +27,17 @@ class AdminRepository(private val api: Api) {
     /** نشر مسودة (إظهارها للمحلات) بعد مراجعة سعرها. */
     suspend fun setVisible(productId: String, visible: Boolean) { api.request("PATCH", "/admin/products/$productId", buildJsonObject { put("visible", visible) }) }
 
-    /** يرفع PNG المفرّغ ثم يضيفه لصور المنتج مع الإبقاء على السابقة. */
-    suspend fun addImage(product: Product, png: ByteArray): String {
-        val key = api.upload("/admin/uploads/product-image", png, "image/png")["key"]!!.jsonPrimitive.content
-        val images = product.images + ProductImage(key, key)
-        api.request("PATCH", "/admin/products/${product.id}", buildJsonObject {
-            put("images", buildJsonArray { images.forEach { add(buildJsonObject { put("key", it.key); put("thumb", it.thumb) }) } })
+    /** يرفع الصورة ومصغّرتها (WebP) ثم يضيفهما لصور المنتج الحالية كما هي على الخادم لحظة الرفع. */
+    suspend fun addImage(productId: String, main: ByteArray, thumb: ByteArray, cutout: Boolean): String {
+        val key = api.upload("/admin/uploads/product-image", main, "image/webp")["key"]!!.jsonPrimitive.content
+        val small = api.upload("/admin/uploads/product-image", thumb, "image/webp")["key"]!!.jsonPrimitive.content
+        val current = api.request("GET", "/catalog")["products"]?.jsonArray
+            ?.firstOrNull { it.jsonObject["id"]?.jsonPrimitive?.content == productId }?.jsonObject?.get("images")?.jsonArray.orEmpty()
+        api.request("PATCH", "/admin/products/$productId", buildJsonObject {
+            put("images", buildJsonArray {
+                current.forEach { add(it) }
+                add(buildJsonObject { put("key", key); put("thumb", small); put("cutout", cutout) })
+            })
         })
         return key
     }

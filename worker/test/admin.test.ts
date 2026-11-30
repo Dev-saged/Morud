@@ -3,7 +3,7 @@ import { bootstrap } from '../src/admin/bootstrap';
 import { ALL_ROUTES } from '../src/api/routes';
 import { inspectImage } from '../src/infra/files';
 import { addUser, world, type World } from './helpers';
-import { png, webpX } from './images';
+import { jpeg, png, webpX } from './images';
 
 const H = (k = 'k_' + Math.random().toString(36).slice(2).padEnd(18, 'x')) => ({ 'idempotency-key': k });
 
@@ -383,7 +383,7 @@ describe('صور المنتجات المفرّغة (R3.4b)', () => {
     expect(inspectImage(vp8.buffer)).toMatchObject({ alpha: false });
     expect(inspectImage(new Uint8Array([0xff, 0xd8, 0xff]).buffer)).toBeNull();
   });
-  it('الرفع يقبل الشفاف فقط ويظهر للجميع، والربط بالمنتج', async () => {
+  it('الرفع يقبل المفرّغة وغير المفرّغة وJPEG، ويظهر للجميع، والربط بالمنتج', async () => {
     const w = staffWorld();
     await seedUnits(w);
     const up = (buf: ArrayBuffer, token = T(w, 'cat')) => w.call('POST', '/admin/uploads/product-image', { token, body: new Uint8Array(buf) as never, headers: { 'content-type': 'image/png' } });
@@ -391,7 +391,15 @@ describe('صور المنتجات المفرّغة (R3.4b)', () => {
     expect(ok.status).toBe(201);
     expect(ok.body.key).toMatch(/^products\/id\d+\.png$/);
     const thumb = await up(webpX(true, 320, 320));
-    expect((await up(png(2))).body.error.code).toBe('IMAGE_NOT_CUTOUT');
+    const opaque = await up(png(2));
+    expect(opaque.status).toBe(201);
+    expect(opaque.body.alpha).toBe(false);
+    const photo = await up(jpeg(1200, 900));
+    expect(photo.status).toBe(201);
+    expect(photo.body.key).toMatch(/\.jpg$/);
+    expect(photo.body).toMatchObject({ width: 1200, height: 900, alpha: false });
+    expect((await up(jpeg(1200, 900, true))).status).toBe(201);
+    expect((await up(jpeg(5000, 900))).body.error.code).toBe('IMAGE_SIZE');
     expect((await up(new Uint8Array([1, 2, 3]).buffer)).body.error.code).toBe('IMAGE_TYPE');
     expect((await up(png(6, 32, 32))).body.error.code).toBe('IMAGE_SIZE');
     expect((await up(png(6), T(w, 'oe'))).status).toBe(403);
@@ -430,5 +438,21 @@ describe('التهيئة الأولى الآمنة', () => {
     expect(r.tempPassword).toBeNull();
     const login = await w2.call('POST', '/auth/login', { body: { identifier: 'sajed', password: 'Mawred2026Strong' } });
     expect(login.body.user).toMatchObject({ home: 'admin.dashboard', mustChangePassword: false });
+  });
+});
+
+describe('صور المنتجات v1.3', () => {
+  it('صورة JPEG غير مفرّغة تُربط بالمنتج مع علامة cutout وتُقدَّم بنوعها الصحيح', async () => {
+    const w = staffWorld();
+    await seedUnits(w);
+    const up = (buf: ArrayBuffer) => w.call('POST', '/admin/uploads/product-image', { token: T(w, 'cat'), body: new Uint8Array(buf) as never, headers: { 'content-type': 'image/jpeg' } });
+    const main = await up(jpeg(1600, 1600));
+    const thumb = await up(jpeg(400, 400));
+    const r = await w.call('POST', '/admin/products', { token: T(w, 'cat'), headers: H(), body: { ...feta, sku: 'JPG-1', images: [{ key: main.body.key, thumb: thumb.body.key, cutout: false }] } });
+    expect(r.status).toBe(201);
+    expect((await w.db.get(`products/${r.body.id}`))!.data.images).toEqual([{ key: main.body.key, thumb: thumb.body.key, cutout: false }]);
+    const file = await w.call('GET', `/files/${main.body.key}`);
+    expect(file.status).toBe(200);
+    expect(file.headers.get('content-type')).toBe('image/jpeg');
   });
 });

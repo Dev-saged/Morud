@@ -33,7 +33,8 @@ class AdminTest {
                 return when ("${request.method} ${request.requestUrl!!.encodedPath}") {
                     "GET /orders" -> MockResponse().setBody("""{"orders":[{"id":"o1","number":"MW-O-2026-000001","shopName":"بقالة النور","status":"new","createdAt":1,"items":2,"total":24750,"paymentMethod":"cash","sla":{"dueAt":5,"overdue":true}}]}""")
                     "GET /delivery/board" -> MockResponse().setBody("""{"agents":[{"uid":"ag1","displayName":"سامر","phone":"0599","activeTasks":2}],"regions":{},"overdue":0}""")
-                    "POST /admin/uploads/product-image" -> if (request.getHeader("content-type")!!.startsWith("image/png")) MockResponse().setResponseCode(201).setBody("""{"key":"products/abc12345.png","width":100,"height":100}""") else MockResponse().setResponseCode(400).setBody("""{"error":{"code":"IMAGE_TYPE","message":"الصيغ المقبولة: PNG أو WebP"}}""")
+                    "GET /catalog" -> MockResponse().setBody("""{"products":[{"id":"feta","name":"فيتا","images":[{"key":"products/old11111.png","thumb":"products/old11111.png"}]}]}""")
+                    "POST /admin/uploads/product-image" -> if (request.getHeader("content-type")!!.startsWith("image/webp")) MockResponse().setResponseCode(201).setBody("""{"key":"products/abc12345.png","width":100,"height":100}""") else MockResponse().setResponseCode(400).setBody("""{"error":{"code":"IMAGE_TYPE","message":"الصيغ المقبولة: PNG أو WebP"}}""")
                     "POST /orders/o1/transition" -> MockResponse().setBody("""{"order":{"id":"o1"}}""")
                     else -> MockResponse().setBody("{}")
                 }
@@ -60,14 +61,14 @@ class AdminTest {
     }
 
     @Test fun imageUploadKeepsExistingImages() = runTest {
-        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
-        val p = Product("feta", "فيتا", images = listOf(ProductImage("products/old11111.png", "products/old11111.png")))
-        assertEquals("products/abc12345.png", repo().addImage(p, png))
-        val upload = reqs.first { it.first.requestUrl!!.encodedPath == "/admin/uploads/product-image" }
-        assertArrayEquals(png, upload.second)
-        assertEquals("Bearer T", upload.first.getHeader("authorization"))
-        val images = json(reqs.last().second)["images"]!!.jsonArray.map { it.jsonObject["key"]!!.jsonPrimitive.content }
-        assertEquals(listOf("products/old11111.png", "products/abc12345.png"), images)
+        val main = byteArrayOf(0x52, 0x49, 0x46, 0x46, 1); val thumb = byteArrayOf(0x52, 0x49, 0x46, 0x46, 2)
+        assertEquals("products/abc12345.png", repo().addImage("feta", main, thumb, cutout = false))
+        val uploads = reqs.filter { it.first.requestUrl!!.encodedPath == "/admin/uploads/product-image" }
+        assertArrayEquals(main, uploads[0].second); assertArrayEquals(thumb, uploads[1].second)
+        assertEquals("Bearer T", uploads[0].first.getHeader("authorization"))
+        val images = json(reqs.last().second)["images"]!!.jsonArray
+        assertEquals(listOf("products/old11111.png", "products/abc12345.png"), images.map { it.jsonObject["key"]!!.jsonPrimitive.content })
+        assertEquals("false", images[1].jsonObject["cutout"].toString())
     }
 
     @Test fun deliverySendsProofAndIdempotencyKey() = runTest {

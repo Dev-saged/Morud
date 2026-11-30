@@ -356,3 +356,15 @@ label small.mute{font-weight:400}
 /* التركيز والتمرير لا يضعان عنصراً تحت شريط التنقل السفلي أو الشريط الثابت (WCAG 2.4.11) */
 html:has(.shop){scroll-padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 html{scroll-padding-bottom:120px}
+/* صور المنتج في النموذج */
+.img-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:var(--s2);margin-bottom:var(--s2)}
+.img-tile{position:relative;margin:0;aspect-ratio:1;border-radius:var(--r-sm);border:1px solid var(--line);background:#fff;overflow:hidden;display:grid;place-items:center}
+.img-tile img{width:100%;height:100%;object-fit:contain}.img-tile.photo img{object-fit:cover}
+.img-tile .icon-btn{position:absolute;top:4px;inset-inline-end:4px;background:color-mix(in oklch,var(--surface) 85%,transparent)}
+.img-tile figcaption{position:absolute;inset-inline:0;bottom:0;padding:4px 6px;font-size:var(--fs-xs);background:color-mix(in oklch,var(--ink) 70%,transparent);color:#fff;text-align:center}
+.img-tile.empty{background:var(--raised)}.img-tile.empty figcaption{position:static;background:none;color:var(--mute);padding:var(--s3)}
+.img-choice{display:grid;gap:var(--s3);padding:var(--s3);border:1px solid var(--primary);border-radius:var(--r-md);background:var(--raised);margin:var(--s2) 0}
+.img-pair{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
+label.btn{cursor:pointer}
+/* صورة غير مفرّغة: تملأ الإطار بنفس المقاس فيبقى الكتالوج متناسقاً */
+.shelf.photo{overflow:hidden;background:#fff}.shelf.photo img{max-width:none;max-height:none;width:100%;height:100%;object-fit:cover}

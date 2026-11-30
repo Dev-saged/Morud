@@ -63,7 +63,7 @@ fun ProductShelf(p: Product, modifier: Modifier = Modifier) {
     }
     Box(modifier.background(Mawred.colors.surface, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
         val b = bmp
-        if (b != null) Image(b, p.name, Modifier.fillMaxSize().padding(12.dp), contentScale = ContentScale.Fit)
+        if (b != null) { val photo = p.images.firstOrNull()?.cutout == false; Image(b, p.name, if (photo) Modifier.fillMaxSize() else Modifier.fillMaxSize().padding(12.dp), contentScale = if (photo) ContentScale.Crop else ContentScale.Fit) }
         else Icon(Icons.box, null, tint = Mawred.colors.mute)
     }
 }

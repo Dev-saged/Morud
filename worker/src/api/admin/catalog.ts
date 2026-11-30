@@ -104,13 +104,15 @@ function parseUnits(v: unknown): ProductUnit[] {
   });
 }
 
-function parseImages(v: unknown): Array<{ key: string; thumb: string }> {
+export const IMAGE_KEY = /^products\/[a-z0-9]{8,40}\.(png|webp|jpg)$/;
+
+function parseImages(v: unknown): Array<{ key: string; thumb: string; cutout?: boolean }> {
   if (!Array.isArray(v) || v.length > 8) throw fail('VALIDATION', 'الصور: حتى 8');
   return v.map((x: Data) => {
     const key = String(x?.key ?? '');
     const thumb = String(x?.thumb ?? '');
-    if (!/^products\/[a-z0-9]{8,40}\.(png|webp)$/.test(key) || !/^products\/[a-z0-9]{8,40}\.(png|webp)$/.test(thumb)) throw fail('VALIDATION', 'مفتاح صورة غير صالح');
-    return { key, thumb };
+    if (!IMAGE_KEY.test(key) || !IMAGE_KEY.test(thumb)) throw fail('VALIDATION', 'مفتاح صورة غير صالح');
+    return { key, thumb, ...(typeof x.cutout === 'boolean' ? { cutout: x.cutout } : {}) };
   });
 }
 
@@ -238,7 +240,7 @@ async function archiveProduct(ctx: Ctx, p: Record<string, string>) {
 }
 
 // ===== الصور =====
-/** رفع صورة منتج: PNG/WebP بخلفية شفافة فقط، ≤ 5MB، 64–4096px. تظهر للجميع فور ربطها بالمنتج. */
+/** رفع صورة منتج: PNG أو WebP أو JPEG، مفرّغة أو لا، ≤ 5MB، 64–4096px. تظهر للجميع فور ربطها بالمنتج. */
 async function uploadProductImage(ctx: Ctx) {
   requirePerm(ctx, 'products.update');
   const len = Number(ctx.req.headers.get('content-length') ?? 0);
@@ -246,17 +248,16 @@ async function uploadProductImage(ctx: Ctx) {
   const buf = await ctx.req.arrayBuffer();
   if (buf.byteLength > 5_000_000) throw fail('PAYLOAD_TOO_LARGE', 'حجم الصورة أكبر من 5 ميغابايت');
   const info = inspectImage(buf);
-  if (!info) throw fail('IMAGE_TYPE', 'الصيغ المقبولة: PNG أو WebP');
-  if (!info.alpha) throw fail('IMAGE_NOT_CUTOUT', 'الصورة يجب أن تكون مفرّغة بخلفية شفافة');
+  if (!info) throw fail('IMAGE_TYPE', 'الصيغ المقبولة: JPEG أو PNG أو WebP');
   if (info.width < 64 || info.height < 64 || info.width > 4096 || info.height > 4096) throw fail('IMAGE_SIZE', 'أبعاد الصورة بين 64 و4096 بكسل');
   const key = `products/${ctx.s.id()}.${info.type}`;
-  await ctx.s.files.put(key, buf, info.type === 'png' ? 'image/png' : 'image/webp');
-  await ctx.s.db.commit([auditWrite(ctx, { action: 'files.upload', entity: { kind: 'file', id: key }, after: { width: info.width, height: info.height, bytes: buf.byteLength } })]);
-  return json({ key, width: info.width, height: info.height }, 201);
+  await ctx.s.files.put(key, buf, info.type === 'png' ? 'image/png' : info.type === 'jpg' ? 'image/jpeg' : 'image/webp');
+  await ctx.s.db.commit([auditWrite(ctx, { action: 'files.upload', entity: { kind: 'file', id: key }, after: { width: info.width, height: info.height, bytes: buf.byteLength, alpha: info.alpha } })]);
+  return json({ key, width: info.width, height: info.height, alpha: info.alpha }, 201);
 }
 
 async function serveProductImage(ctx: Ctx, p: Record<string, string>) {
-  if (!/^[a-z0-9]{8,40}\.(png|webp)$/.test(p.name!)) throw fail('NOT_FOUND', 'الملف غير موجود');
+  if (!/^[a-z0-9]{8,40}\.(png|webp|jpg)$/.test(p.name!)) throw fail('NOT_FOUND', 'الملف غير موجود');
   const f = await ctx.s.files.get(`products/${p.name}`);
   if (!f) throw fail('NOT_FOUND', 'الملف غير موجود');
   return new Response(f.body, { headers: { 'content-type': f.contentType, 'cache-control': 'public, max-age=31536000, immutable' } });

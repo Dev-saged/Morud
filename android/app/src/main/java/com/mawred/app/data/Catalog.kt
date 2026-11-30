@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
 @Serializable data class SaleUnit(val unitId: String, val factorToBase: Long, val price: Long, val minQtyMilli: Long = 1000, val stepMilli: Long = 1000, val allowFraction: Boolean = false)
-@Serializable data class ProductImage(val key: String, val thumb: String)
+@Serializable data class ProductImage(val key: String, val thumb: String, val cutout: Boolean? = null)
 @Serializable data class Product(
     val id: String, val name: String, val sku: String = "", val categoryId: String = "", val baseUnitId: String = "", val units: List<SaleUnit> = emptyList(),
     val available: Boolean = true, val visible: Boolean = true, val altNames: List<String> = emptyList(), val barcodes: List<String> = emptyList(),

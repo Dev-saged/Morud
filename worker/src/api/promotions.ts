@@ -40,7 +40,7 @@ async function parsePromotion(ctx: Ctx, b: Data, base?: Data): Promise<Data> {
     out.getQty = int(m.getQty, 1, 1000, 'احصل على');
   }
   if (out.imageKey !== null) {
-    if (typeof out.imageKey !== 'string' || !/^products\/[a-z0-9]{8,40}\.(png|webp)$/.test(out.imageKey) || !(await ctx.s.files.exists(out.imageKey))) throw fail('VALIDATION', 'صورة العرض غير مرفوعة');
+    if (typeof out.imageKey !== 'string' || !/^products\/[a-z0-9]{8,40}\.(png|webp|jpg)$/.test(out.imageKey) || !(await ctx.s.files.exists(out.imageKey))) throw fail('VALIDATION', 'صورة العرض غير مرفوعة');
   }
   return out;
 }

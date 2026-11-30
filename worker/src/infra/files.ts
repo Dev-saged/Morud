@@ -44,8 +44,8 @@ export class MemoryFiles implements FileStore {
   }
 }
 
-/** فحص صورة المنتج بالبايتات: PNG أو WebP فقط، وبقناة شفافية (صور مفرّغة إلزامياً). */
-export function inspectImage(buf: ArrayBuffer): { type: 'png' | 'webp'; alpha: boolean; width: number; height: number } | null {
+/** فحص صورة المنتج بالبايتات الفعلية (لا بالامتداد): PNG أو WebP أو JPEG، مع الأبعاد ووجود الشفافية. */
+export function inspectImage(buf: ArrayBuffer): { type: 'png' | 'webp' | 'jpg'; alpha: boolean; width: number; height: number } | null {
   const b = new Uint8Array(buf);
   const dv = new DataView(buf);
   if (b.length > 33 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) {
@@ -78,6 +78,21 @@ export function inspectImage(buf: ArrayBuffer): { type: 'png' | 'webp'; alpha: b
       return { type: 'webp', alpha: ((bits >> 28) & 1) === 1, width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
     }
     if (chunk === 'VP8 ') return { type: 'webp', alpha: false, width: dv.getUint16(26, true) & 0x3fff, height: dv.getUint16(28, true) & 0x3fff };
+  }
+  // JPEG: نبحث عن مقطع SOF للأبعاد
+  if (b.length > 4 && b[0] === 0xff && b[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const m = b[i + 1]!;
+      if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }
+      const len = (b[i + 2]! << 8) | b[i + 3]!;
+      if ((m >= 0xc0 && m <= 0xc3) || (m >= 0xc5 && m <= 0xc7) || (m >= 0xc9 && m <= 0xcb) || (m >= 0xcd && m <= 0xcf)) {
+        return { type: 'jpg', alpha: false, height: (b[i + 5]! << 8) | b[i + 6]!, width: (b[i + 7]! << 8) | b[i + 8]! };
+      }
+      i += 2 + len;
+    }
+    return null;
   }
   return null;
 }

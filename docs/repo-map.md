@@ -346,6 +346,13 @@
 - سبب «0597857250 مرفوض» الحقيقي: الرقم مسجل لحساب المحل abadla فرفض الخادم الحساب الثاني بـCONFLICT.
 - سبب اختفاء الزر: `UserForm` كان `LazyColumn(PaddingValues(16.dp))` يتجاهل حشوة شريط التنقل، ومعطلاً بصمت حتى اختيار دور؛ وخانة الاسم Ascii وتحذف المسافات.
 
+## v1.3.0 — الصور
+- الخادم: `worker/src/api/admin/catalog.ts` يقبل png/webp/jpg (`IMAGE_KEY`)، `parseImages` يحفظ `cutout` الاختياري؛ `infra/files.ts` `inspectImage` يقرأ JPEG (SOF).
+- الويب: `web/src/lib/imagePipeline.ts` (decode/EXIF ← مربع ← تفريغ flood-fill مقترح بين 4% و92% ← alphaBox/squareAround ← علامة ← WebP 0.82، رئيسية 1600 ومصغّرة 400، `withRetry`). الواجهة في `admin/Products.tsx` (`ImageChoice`).
+- أندرويد: `data/ImagePipeline.kt` (decode مع EXIF لأندرويد 8، centerSquare، alphaBox، squareAround، WebP)، `data/Cutout.kt` يعيد null بدل الاستثناء، `data/ImageQueue.kt` (طابور في filesDir/image-queue + `ImageUploadWorker` بشرط الشبكة وإشعار)، `AdminRepository.addImage(id, main, thumb, cutout)` يقرأ الصور الحالية من `/catalog` لحظة الرفع. الواجهة `AdminProductsScreen` (صوّر/من الصور، `ImageChoiceDialog`، شارة الانتظار). الكاميرا عبر FileProvider `cache-path captures/`.
+- العرض: `ProductShelf` يقص بملء الإطار حين `cutout == false`؛ الويب `.shelf.photo`.
+- اختبارات: `worker/test/admin.test.ts` (صور المنتجات v1.3)، `web/test/imagePipeline.test.ts`، `web/e2e/images.spec.ts` (4 متصفحات؛ أحجام الأجسام تُقاس داخل الصفحة لأن WebKit لا يكشف Blob)، `android .../shots/ImagePipelineTest.kt` (رسومات أصلية، يعمل مع `-Dshots=1`).
+
 ## v1.2.0 — هيكل النماذج
 - أندرويد: كل نموذج كامل الشاشة على `FormScaffold(bottomInset)`: UserForm, ShopForm, RoleForm, SettingsSection, CartScreen. `AdminVm.fail(msg)` لرسالة النقص و`errorDetails`. القوائم `Modifier.fillMaxSize().imePadding()`. ShopDetail يأخذ `bottomPad`.
 - ويب: `.sticky-actions` عمودي ومعه `act.view`؛ في `.shop` يرتفع فوق شريط التنقل (`bottom: 65px + safe-area`). الإشعار `.toast` أعلى الشاشة و`pointer-events:none`. `scroll-padding-bottom` يمنع وقوع التركيز تحت الشريط.

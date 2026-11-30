@@ -1,13 +1,13 @@
 import type { Focus } from './AdminApp';
 import { useMemo, useState } from 'react';
 import { formatMoney, formatQty } from '../lib/format';
-import { toCutoutPng } from '../lib/cutout';
+import { prepare, withRetry, type Variant } from '../lib/imagePipeline';
 import { useSession } from '../lib/session';
 import { Icon } from '../ui/Icons';
 import { Field, fromAgorot, Loading, toAgorot, useAction, useLoad } from './kit';
 
 type Unit = { unitId: string; factorToBase: number; price: number; minQtyMilli: number; stepMilli: number; allowFraction: boolean };
-type Product = { id: string; name: string; sku: string; categoryId: string; baseUnitId: string; units: Unit[]; available: boolean; visible: boolean; images?: Array<{ key: string; thumb: string }>; altNames: string[]; barcodes: string[]; brand?: string; description?: string; defaultUnitId?: string };
+type Product = { id: string; name: string; sku: string; categoryId: string; baseUnitId: string; units: Unit[]; available: boolean; visible: boolean; images?: Array<{ key: string; thumb: string; cutout?: boolean }>; altNames: string[]; barcodes: string[]; brand?: string; description?: string; defaultUnitId?: string };
 type Catalog = { products: Product[]; categories: Array<{ id: string; name: string; order: number }>; units: Array<{ id: string; name: string; kind?: string }> };
 
 type Show = 'all' | 'drafts' | 'live' | 'available' | 'unavailable';
@@ -89,19 +89,26 @@ function ProductForm({ catalog, product, done }: { catalog: Catalog; product: Pr
     units: (product?.units ?? [{ unitId: catalog.units[0]?.id ?? '', factorToBase: 1000, price: 0, minQtyMilli: 1000, stepMilli: 1000, allowFraction: false }]).map((u) => ({ ...u, priceText: product ? fromAgorot(u.price) : '', factor: String(u.factorToBase / 1000) })),
     images: product?.images ?? [], cost: '',
   }));
-  const [preview, setPreview] = useState<string | null>(null);
+  const [choice, setChoice] = useState<{ original: Variant; cutout: Variant | null } | null>(null);
+  const [working, setWorking] = useState<string | null>(null);
   const set = (k: string, v: unknown) => setF((s) => ({ ...s, [k]: v }));
   const setUnit = (i: number, k: string, v: unknown) => setF((s) => ({ ...s, units: s.units.map((u, j) => (j === i ? { ...u, [k]: v } : u)) }));
   const list = (v: string) => v.split(/[،,]/).map((x) => x.trim()).filter(Boolean);
 
-  const upload = async (file: File) => {
-    await act.run(async () => {
-      const { blob, removedRatio } = await toCutoutPng(file);
-      setPreview(URL.createObjectURL(blob));
-      const r = await api.upload<{ key: string }>('/admin/uploads/product-image', blob);
-      setF((s) => ({ ...s, images: [...s.images, { key: r.key, thumb: r.key }] }));
-      if (removedRatio === 0) act.setMsg({ ok: true, text: 'الصورة مفرّغة أصلاً وتم رفعها' });
-    }, 'تم تفريغ الصورة ورفعها، تظهر للجميع بعد الحفظ');
+  const pick = async (file: File) => {
+    setWorking('جارٍ تجهيز الصورة…');
+    try { setChoice(await prepare(file)); } catch (e) { act.setMsg({ ok: false, text: (e as Error).message || 'تعذّر قراءة الصورة' }); } finally { setWorking(null); }
+  };
+  const use = async (v: Variant) => {
+    setChoice(null);
+    setWorking('جارٍ الرفع…');
+    const ok = await act.run(async () => {
+      const main = await withRetry(() => api.upload<{ key: string }>('/admin/uploads/product-image', v.main));
+      const thumb = await withRetry(() => api.upload<{ key: string }>('/admin/uploads/product-image', v.thumb));
+      setF((s) => ({ ...s, images: [...s.images, { key: main.key, thumb: thumb.key, cutout: v.cutout }] }));
+    }, `رُفعت الصورة (${Math.round(v.bytes / 1024)} ك.ب)، تظهر للجميع بعد الحفظ`);
+    setWorking(null);
+    if (ok) { URL.revokeObjectURL(v.url); }
   };
 
   const save = () => act.run(async () => {
@@ -133,10 +140,20 @@ function ProductForm({ catalog, product, done }: { catalog: Catalog; product: Pr
           <div className="row"><label className="row"><input type="checkbox" checked={f.available} onChange={(e) => set('available', e.target.checked)} style={{ width: 'auto' }} />متوفر</label><label className="row"><input type="checkbox" checked={f.visible} onChange={(e) => set('visible', e.target.checked)} style={{ width: 'auto' }} />ظاهر للمحلات</label></div>
         </div>
         <div>
-          <h3>الصور (تُفرَّغ تلقائياً)</h3>
-          <div className="row">{f.images.map((im, i) => <div key={im.key} className="shelf" style={{ width: 96 }}><img src={`${api.base}/files/${im.thumb}`} alt="" /><button className="link" onClick={() => set('images', f.images.filter((_, j) => j !== i))}>إزالة</button></div>)}
-            {preview && <div className="shelf" style={{ width: 96 }}><img src={preview} alt="معاينة التفريغ" /></div>}</div>
-          <Field label="رفع صورة"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const file = e.target.files?.[0]; if (file) void upload(file); e.target.value = ''; }} /></Field>
+          <h3>الصور</h3>
+          <div className="img-grid">{f.images.map((im, i) => (
+            <figure key={im.key} className={`img-tile${im.cutout === false ? ' photo' : ''}`}>
+              <img src={`${api.base}/files/${im.thumb}`} alt={`صورة ${i + 1}`} />
+              <button type="button" className="icon-btn" aria-label={`إزالة الصورة ${i + 1}`} onClick={() => set('images', f.images.filter((_, j) => j !== i))}><Icon name="trash" /></button>
+            </figure>
+          ))}</div>
+          {working && <p className="mute small" role="status">{working}</p>}
+          <div className="row">
+            <label className="btn"><Icon name="camera" /> صوّر المنتج<input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const file = e.target.files?.[0]; if (file) void pick(file); e.target.value = ''; }} /></label>
+            <label className="btn"><Icon name="image" /> من الصور<input type="file" accept="image/*" hidden onChange={(e) => { const file = e.target.files?.[0]; if (file) void pick(file); e.target.value = ''; }} /></label>
+          </div>
+          <small className="mute">أي صورة تُقبل: تُضغط وتُقص تلقائياً، والتفريغ اختياري.</small>
+          {choice && <ImageChoice c={choice} use={(v) => void use(v)} cancel={() => { URL.revokeObjectURL(choice.original.url); if (choice.cutout) URL.revokeObjectURL(choice.cutout.url); setChoice(null); }} />}
           <h3>وحدات البيع</h3>
           <Field label="الوحدة الأساسية"><select value={f.baseUnitId} onChange={(e) => set('baseUnitId', e.target.value)}>{catalog.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
           <Field label="وحدة الطلب المعتادة (حين يكتب المحل رقماً بلا وحدة)"><select value={f.defaultUnitId} onChange={(e) => set('defaultUnitId', e.target.value)}><option value="">أول وحدة بيع</option>{f.units.map((u) => <option key={u.unitId} value={u.unitId}>{catalog.units.find((x) => x.id === u.unitId)?.name ?? u.unitId}</option>)}</select></Field>
@@ -190,6 +207,24 @@ function Units({ catalog, reload }: { catalog: Catalog; reload: () => Promise<vo
         <button className="btn primary">حفظ</button></form>
       {act.view}
       <ul className="plain">{catalog.units.map((u) => <li key={u.id} className="row"><span style={{ flex: 1 }}>{u.name} <small className="mute num">{u.id}</small></span><button className="link danger-text" onClick={() => void act.run(() => api.del(`/admin/units/${u.id}`).then(reload), 'حُذفت الوحدة')}>حذف</button></li>)}</ul>
+    </div>
+  );
+}
+
+/** قبل/بعد: الأصلية أو المفرّغة، أو إعادة الاختيار. */
+function ImageChoice({ c, use, cancel }: { c: { original: Variant; cutout: Variant | null }; use: (v: Variant) => void; cancel: () => void }) {
+  return (
+    <div className="img-choice" role="dialog" aria-label="اختر نسخة الصورة">
+      <div className="img-pair">
+        <figure className="img-tile photo"><img src={c.original.url} alt="الصورة الأصلية" /><figcaption>الأصلية · {Math.round(c.original.bytes / 1024)} ك.ب</figcaption></figure>
+        {c.cutout ? <figure className="img-tile"><img src={c.cutout.url} alt="الصورة المفرّغة" /><figcaption>مفرّغة · {Math.round(c.cutout.bytes / 1024)} ك.ب</figcaption></figure>
+          : <figure className="img-tile empty"><figcaption>الخلفية غير متجانسة، فالتفريغ التلقائي لن يكون نظيفاً. الأصلية أفضل هنا.</figcaption></figure>}
+      </div>
+      <div className="row">
+        {c.cutout && <button type="button" className="btn primary" onClick={() => use(c.cutout!)}>استخدم المفرّغة</button>}
+        <button type="button" className={c.cutout ? 'btn' : 'btn primary'} onClick={() => use(c.original)}>استخدم الأصلية</button>
+        <button type="button" className="btn ghost" onClick={cancel}>اختر صورة أخرى</button>
+      </div>
     </div>
   );
 }

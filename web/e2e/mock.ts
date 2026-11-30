@@ -22,7 +22,7 @@ export const catalog = {
 export const shopUser = { uid: 'so1', displayName: 'أبو أحمد', roles: ['shop_owner'], home: 'shop.home', contexts: ['shop.home'], permissions: ['shop.orders.submit', 'shop.statement.view', 'support.create'], shopIds: ['s1'], mustChangePassword: false };
 export const adminUser = { uid: 'own', displayName: 'مدير مورد', roles: ['super_admin'], home: 'admin.dashboard', contexts: ['admin.dashboard'], permissions: ['orders.view', 'reports.view', 'delivery.view', 'shops.view'], shopIds: [], mustChangePassword: false };
 
-type Handler = (body: any, url: URL) => { status?: number; json: unknown };
+type Handler = (body: any, url: URL, req: import('@playwright/test').Request) => { status?: number; json: unknown };
 
 /** يعترض الشبكة على الحافة فقط: Google Identity Toolkit والخادم. التطبيق نفسه هو بناء الإنتاج الحقيقي. */
 export async function mockBackend(page: Page, user: typeof shopUser, routes: Record<string, Handler>) {
@@ -38,11 +38,12 @@ export async function mockBackend(page: Page, user: typeof shopUser, routes: Rec
     const req = route.request();
     const url = new URL(req.url().replace('/__api', ''));
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    const body = req.postData() ? JSON.parse(req.postData()!) : null;
+    const json = (req.headers()['content-type'] ?? '').includes('json');
+    const body = json && req.postData() ? JSON.parse(req.postData()!) : null;
     calls.push({ method: req.method(), path: url.pathname, body, headers: req.headers() });
     const h = routes[`${req.method()} ${url.pathname}`] ?? (url.pathname === '/auth/me' ? () => ({ json: { user } }) : undefined);
     if (!h) return route.fulfill({ status: 404, headers: cors, json: { error: { code: 'NOT_FOUND', message: 'غير موجود' } } });
-    const r = h(body, url);
+    const r = h(body, url, req);
     return route.fulfill({ status: r.status ?? 200, headers: cors, json: r.json });
   });
   return calls;
