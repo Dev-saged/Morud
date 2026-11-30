@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -149,7 +150,7 @@ fun TeamSection(vm: AdminVm, canRoles: Boolean, pad: PaddingValues) {
         return
     }
     if (rolesData != null && openRole != null) {
-        RoleForm(vm, roles.firstOrNull { it.s("id") == openRole }, roles, perms, users) { openRole = null }
+        RoleForm(vm, roles.firstOrNull { it.s("id") == openRole }, roles, perms, users, pad.calculateBottomPadding()) { openRole = null }
         return
     }
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding() + 8.dp, bottom = pad.calculateBottomPadding() + 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -376,7 +377,7 @@ private fun UserForm(vm: AdminVm, u: JsonObject?, roles: List<JsonObject>, perms
 }
 
 @Composable
-private fun RoleForm(vm: AdminVm, r: JsonObject?, roles: List<JsonObject>, perms: List<Triple<String, String, String>>, users: List<JsonObject>, done: () -> Unit) {
+private fun RoleForm(vm: AdminVm, r: JsonObject?, roles: List<JsonObject>, perms: List<Triple<String, String, String>>, users: List<JsonObject>, bottom: androidx.compose.ui.unit.Dp, done: () -> Unit) {
     val st by vm.s.collectAsStateWithLifecycle()
     val isNew = r == null
     var id by rememberSaveable { mutableStateOf(r.s("id")) }
@@ -389,8 +390,14 @@ private fun RoleForm(vm: AdminVm, r: JsonObject?, roles: List<JsonObject>, perms
     val available = perms.filter { it.third in (SCOPES[kind] ?: emptySet()) }
     val holders = users.count { id in it.strs("roles") }
     val homes = roles.filter { it.s("kind") == kind }.map { it.s("home") }.distinct().ifEmpty { listOf(home) }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { TextButton(done) { Icon(Icons.chevron, null, Modifier.size(18.dp)); Text("كل الأدوار") } }
+    val missing = when { label.isBlank() -> "اكتب اسم الدور"; !Regex("^[a-z][a-z0-9_]{2,40}$").matches(id) -> "المعرّف: أحرف لاتينية صغيرة وأرقام و _ (3 أحرف على الأقل)"; else -> null }
+    com.mawred.app.ui.common.FormScaffold(bottom, error = st.error, actions = {
+        PrimaryButton(if (st.busy) "جارٍ الحفظ…" else "حفظ الدور", {
+            if (missing != null) vm.fail(missing)
+            else vm.act("حُفظ الدور", "PUT", "/admin/roles/$id", buildJsonObject { put("label", label.trim()); put("kind", kind); put("home", home); putJsonArray("permissions") { sel.forEach { add(JsonPrimitive(it)) } } }, reload = listOf("/admin/roles")) { vm.clearMsg(); done() }
+        }, enabled = !st.busy)
+    }) {
+        item { TextButton({ vm.clearMsg(); done() }) { Icon(Icons.chevron, null, Modifier.size(18.dp)); Text("كل الأدوار") } }
         item {
             Column {
                 Text(if (isNew) "دور جديد" else label, style = MaterialTheme.typography.titleLarge, color = Mawred.colors.ink)
@@ -432,14 +439,10 @@ private fun RoleForm(vm: AdminVm, r: JsonObject?, roles: List<JsonObject>, perms
                 }
             }
         }
-        item {
-            PrimaryButton("حفظ الدور", {
-                vm.act("حُفظ الدور", "PUT", "/admin/roles/$id", buildJsonObject { put("label", label.trim()); put("kind", kind); put("home", home); putJsonArray("permissions") { sel.forEach { add(JsonPrimitive(it)) } } }, reload = listOf("/admin/roles")) { done() }
-            }, enabled = !st.busy && label.isNotBlank() && Regex("^[a-z_]{3,40}$").matches(id))
-            if (!isNew) OutlinedButton({ vm.act("حُذف الدور", "DELETE", "/admin/roles/$id", reload = listOf("/admin/roles")) { done() } }, Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !st.busy && holders == 0, border = BorderStroke(1.dp, Mawred.colors.danger)) {
+        if (!isNew) item {
+            OutlinedButton({ vm.act("حُذف الدور", "DELETE", "/admin/roles/$id", reload = listOf("/admin/roles")) { done() } }, Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !st.busy && holders == 0, border = BorderStroke(1.dp, Mawred.colors.danger)) {
                 Text(if (holders > 0) "انقل مستخدميه لدور آخر قبل الحذف" else "حذف الدور", color = Mawred.colors.danger)
             }
-            st.error?.let { Text(it, color = Mawred.colors.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
         }
     }
 }

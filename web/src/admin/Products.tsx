@@ -151,9 +151,8 @@ function ProductForm({ catalog, product, done }: { catalog: Catalog; product: Pr
           {f.units.length < 10 && <button className="btn ghost" onClick={() => set('units', [...f.units, { unitId: catalog.units[0]?.id ?? '', factorToBase: 1000, price: 0, minQtyMilli: 1000, stepMilli: 1000, allowFraction: false, priceText: '', factor: '1' }])}>إضافة وحدة</button>}
         </div>
       </div>
-      {act.view}
-      <div className="actions"><button className="btn primary" disabled={act.busy} onClick={() => void save()}>حفظ المنتج</button>
-        {product && can('products.delete') && <button className="btn danger" onClick={() => void act.run(() => api.del(`/admin/products/${product.id}`).then(done))}>أرشفة</button>}</div>
+      <div className="sticky-actions">{act.view}<div className="row"><button className="btn primary block" disabled={act.busy} onClick={() => void save()}>{act.busy ? 'جارٍ الحفظ…' : 'حفظ المنتج'}</button>
+        {product && can('products.delete') && <button className="btn danger" onClick={() => void act.run(() => api.del(`/admin/products/${product.id}`).then(done))}>أرشفة</button>}</div></div>
     </div>
   );
 }

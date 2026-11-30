@@ -3,6 +3,7 @@ package com.mawred.app.ui.shop
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,7 +67,7 @@ fun OrdersScreen(vm: OrdersViewModel, padding: PaddingValues, openId: String?, o
     LaunchedEffect(openId) { if (openId != null) { vm.open(openId); onOpened() } }
     val open = ui.open
     if (open != null) { BackHandler { vm.open(null) }; OrderDetailView(vm, padding); return }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, padding.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, padding.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text("طلباتي", style = MaterialTheme.typography.headlineMedium); ErrorText(ui.error) }
         if (ui.pending.isNotEmpty()) item {
             val waitingPrice = ui.pending.count { it.lastError?.startsWith(OrderRepository.PRICE_PREFIX) == true }
@@ -104,7 +105,7 @@ private fun OrderDetailView(vm: OrdersViewModel, padding: PaddingValues) {
     var reason by remember { mutableStateOf("") }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(o.id) { while (true) { delay(30_000); now = System.currentTimeMillis() } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, padding.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, padding.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { TextButton({ vm.open(null) }) { Text("‹ طلباتي") } }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -167,7 +168,7 @@ fun AccountScreen(vm: OrdersViewModel, padding: PaddingValues, openHelp: () -> U
     val ui by vm.ui.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.loadStatement() }
     val st = ui.statement
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, padding.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, padding.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text("كشف الحساب", style = MaterialTheme.typography.headlineMedium); ErrorText(ui.error) }
         if (st == null) item { Skeleton() } else {
             item {

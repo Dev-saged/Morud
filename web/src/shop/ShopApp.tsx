@@ -297,6 +297,7 @@ function CartView({ cat, cart, dispatch, shopId, onDone, onQueued }: { cat: Cata
         <label><input type="radio" checked={cart.paymentMethod === 'credit'} onChange={() => dispatch({ type: 'method', value: 'credit' })} /> آجل على الحساب</label>
       </fieldset>
       <label>ملاحظات<textarea value={cart.notes} onChange={(e) => dispatch({ type: 'notes', value: e.target.value })} rows={2} /></label>
+      <div className="sticky-actions">
       {preview.ok && preview.value.discount > 0 && <>
         <div className="total sub"><span>قبل الخصم</span><span className="num">{formatMoney(preview.value.subtotal)}</span></div>
         <div className="total sub ok-text"><span>خصم العروض</span><span className="num">− {formatMoney(preview.value.discount)}</span></div>
@@ -308,6 +309,7 @@ function CartView({ cat, cart, dispatch, shopId, onDone, onQueued }: { cat: Cata
       )}
       {error && <p className="error" role="alert">{error}</p>}
       <button className="btn primary block" disabled={busy || !preview.ok} onClick={() => void send()}>{busy ? 'جارٍ الإرسال…' : 'تأكيد وإرسال الطلب'}</button>
+      </div>
       <p className="mute small">بلا نت؟ أرسل عادي: يُحفظ الطلب ويصل وحده عند عودة الاتصال، وبيجيك إشعار.</p>
     </section>
   );

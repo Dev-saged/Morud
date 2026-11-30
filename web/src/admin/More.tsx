@@ -18,7 +18,12 @@ export function Promotions() {
   const [pq, setPq] = useState('');
   if (!promos.data || !cat.data) return <Loading error={promos.error || cat.error} />;
   const names = new Map(cat.data.products.map((p) => [p.id, p.name]));
-  const create = () => act.run(async () => {
+  const create = () => {
+    const miss = !f.name.trim() ? 'اكتب اسم العرض' : f.productIds.length === 0 ? 'اختر منتجاً واحداً على الأقل' : !f.start || !f.end ? 'حدد تاريخ البداية والنهاية' : null;
+    if (miss) { act.setMsg({ ok: false, text: miss }); return; }
+    return createNow();
+  };
+  const createNow = () => act.run(async () => {
     const body: Record<string, unknown> = { name: f.name, type: f.type, productIds: f.productIds, startsAt: day(f.start), endsAt: day(f.end) + 86_400_000, terms: f.terms, minPurchase: f.min ? toAgorot(f.min) : 0 };
     if (['item_percent', 'qty_percent', 'bundle_percent'].includes(f.type)) body.percentBp = Math.round(Number(f.percent) * 100);
     if (f.type === 'item_amount') body.amountPerUnit = toAgorot(f.amount);
@@ -35,7 +40,7 @@ export function Promotions() {
   return (
     <section className="promos">
       <div className="team-tools"><h1>العروض والخصومات</h1>{!adding && <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" /> عرض جديد</button>}</div>
-      {act.view}
+      {!adding && act.view}
       {adding && (
         <form className="card form-block" onSubmit={(e) => { e.preventDefault(); void create(); }}>
           <div className="team-tools"><h3>عرض جديد</h3><button type="button" className="btn ghost" onClick={() => setAdding(false)}>إلغاء</button></div>
@@ -55,7 +60,7 @@ export function Promotions() {
           <div className="search"><Icon name="search" /><input type="search" aria-label="بحث المنتجات" placeholder="ابحث عن منتج لإضافته" value={pq} onChange={(e) => setPq(e.target.value)} /></div>
           <div className="pick-list">{shown.map((p) => <label key={p.id} className={`perm-row check${f.productIds.includes(p.id) ? ' has' : ''}`}><input type="checkbox" checked={f.productIds.includes(p.id)} onChange={() => toggleP(p.id)} /><span>{p.name}</span></label>)}</div>
           <Field label="الشروط (تظهر للمحلات)"><textarea rows={2} value={f.terms} onChange={(e) => setF({ ...f, terms: e.target.value })} /></Field>
-          <button className="btn primary block" disabled={act.busy || !f.name.trim() || f.productIds.length === 0 || !f.start || !f.end}>إنشاء العرض</button>
+          <div className="sticky-actions">{act.view}<button className="btn primary block" disabled={act.busy}>{act.busy ? 'جارٍ الإنشاء…' : 'إنشاء العرض'}</button></div>
         </form>
       )}
       {promos.data.promotions.length === 0 ? <p className="empty">لا عروض بعد. أنشئ أول عرض وسيظهر للمحلات في الرئيسية فوراً.</p> : (

@@ -35,6 +35,7 @@ function Payment({ shops, reload }: { shops: Array<{ id: string; name: string; b
   const pays = useLoad<{ payments: any[] }>(f.shopId ? `/shops/${f.shopId}/payments` : null);
   const [reason, setReason] = useState('');
   const submit = () => act.run(async () => {
+    if (!f.shopId) throw new Error('اختر المحل أولاً');
     const amount = toAgorot(f.amount);
     if (!(amount > 0)) throw new Error('أدخل مبلغاً صحيحاً');
     await api.post('/payments', { shopId: f.shopId, amount, method: f.method, notes: f.notes }, key);
@@ -49,7 +50,7 @@ function Payment({ shops, reload }: { shops: Array<{ id: string; name: string; b
       <Field label="الطريقة"><select value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}><option value="cash">نقداً</option><option value="bank_transfer">تحويل بنكي</option></select></Field>
       <Field label="ملاحظات"><input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
       {act.view}
-      <button className="btn primary block" disabled={act.busy || !f.shopId}>تسجيل الدفعة</button>
+      <button className="btn primary block" disabled={act.busy}>{act.busy ? 'جارٍ التسجيل…' : 'تسجيل الدفعة'}</button>
     </form>
     {f.shopId && <div className="card"><h3>دفعات المحل</h3>{!pays.data ? <Loading error={pays.error} /> : <ul className="plain">{pays.data.payments.map((p) => <li key={p.id} className="row">
       <span className="num">{p.number}</span><b className="num">{formatMoney(p.amount)}</b><small className="mute">{formatDate(p.at)}</small>{p.status === 'reversed' && <span className="chip tone-danger">معكوسة</span>}
@@ -63,6 +64,7 @@ function Adjust({ shops }: { shops: Array<{ id: string; name: string; balance: n
   const act = useAction();
   const [f, setF] = useState({ shopId: '', amount: '', dir: 'debit', reason: '', opening: false });
   return <form className="card" onSubmit={(e) => { e.preventDefault(); void act.run(async () => {
+    if (!f.shopId) throw new Error('اختر المحل أولاً');
     const a = toAgorot(f.amount);
     if (!(a > 0)) throw new Error('أدخل مبلغاً صحيحاً');
     await api.post('/ledger/adjustments', { shopId: f.shopId, amount: f.dir === 'debit' ? a : -a, reason: f.reason, opening: f.opening }, crypto.randomUUID().replace(/-/g, ''));
@@ -75,7 +77,7 @@ function Adjust({ shops }: { shops: Array<{ id: string; name: string; balance: n
     <Field label="السبب"><input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} required /></Field>
     <label className="row"><input type="checkbox" style={{ width: 'auto' }} checked={f.opening} onChange={(e) => setF({ ...f, opening: e.target.checked })} />رصيد افتتاحي</label>
     {act.view}
-    <button className="btn primary" disabled={act.busy || !f.shopId}>تسجيل التسوية</button>
+    <button className="btn primary" disabled={act.busy}>تسجيل التسوية</button>
   </form>;
 }
 

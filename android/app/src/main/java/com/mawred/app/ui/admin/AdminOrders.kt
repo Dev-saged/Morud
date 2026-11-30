@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -109,7 +110,7 @@ fun AdminOrdersScreen(vm: AdminOrdersViewModel, padding: PaddingValues, focus: F
     LaunchedEffect(focus) { focus?.let { vm.focus(it.filter, it.id); consumed() } }
     val d = ui.open
     if (d != null) { BackHandler { vm.open(null) }; AdminOrderDetail(vm, ui, d, padding); return }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, padding.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, padding.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text("الطلبات", style = MaterialTheme.typography.headlineMedium); ErrorText(ui.error) }
         item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(FILTERS) { (id, l) -> FilterChip(ui.filter == id, { vm.filter(id) }, { Text(l) }) } } }
         val list = ui.list
@@ -134,7 +135,7 @@ fun AdminOrdersScreen(vm: AdminOrdersViewModel, padding: PaddingValues, focus: F
 private fun AdminOrderDetail(vm: AdminOrdersViewModel, ui: AdminOrdersUi, d: OrderDetail, padding: PaddingValues) {
     var reason by remember(d.order.id) { mutableStateOf("") }
     val o = d.order
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, padding.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, padding.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { TextButton({ vm.open(null) }) { Text("‹ الطلبات") } }
         item { Row(verticalAlignment = Alignment.CenterVertically) { Text(Money.ltr(o.number), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall.merge(Tabular)); StatusChip(vm.states, o.status) } }
         items(o.items, key = { "${it.productId}|${it.unitId}" }) { l ->
@@ -204,7 +205,7 @@ fun AdminProductsScreen(vm: AdminProductsViewModel, padding: PaddingValues, canE
         }
     }
     val list = ui.products?.filter(PRODUCT_SHOW[ui.show] ?: { true })?.filter { ui.query.isBlank() || com.mawred.app.schema.SchemaEngine.normalize(it.name).contains(com.mawred.app.schema.SchemaEngine.normalize(ui.query)) || it.sku.contains(ui.query, true) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, padding.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, padding.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Text("المنتجات", style = MaterialTheme.typography.headlineMedium)
             OutlinedTextField(ui.query, vm::query, Modifier.fillMaxWidth(), placeholder = { Text("بحث بالاسم أو الرمز") }, singleLine = true)

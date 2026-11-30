@@ -278,11 +278,10 @@ function RoleEditor({ roles, perms, users, reload }: { roles: Role[]; perms: Per
           );
         })}
       </section>
-      {act.view}
-      <div className="sticky-actions row">
-        <button className="btn primary block" disabled={act.busy || !sel.label.trim() || !/^[a-z_]{3,40}$/.test(sel.id)} onClick={() => void act.run(() => api.put(`/admin/roles/${sel.id}`, { label: sel.label, kind: sel.kind, home: sel.home, permissions: sel.permissions }).then(reload).then(() => setSel(null)), 'حُفظ الدور')}>حفظ الدور</button>
+      <div className="sticky-actions">{act.view}<div className="row">
+        <button className="btn primary block" disabled={act.busy} onClick={() => !sel.label.trim() ? act.setMsg({ ok: false, text: 'اكتب اسم الدور' }) : !/^[a-z][a-z0-9_]{2,40}$/.test(sel.id) ? act.setMsg({ ok: false, text: 'المعرّف: أحرف لاتينية صغيرة وأرقام و _ (3 أحرف على الأقل)' }) : void act.run(() => api.put(`/admin/roles/${sel.id}`, { label: sel.label, kind: sel.kind, home: sel.home, permissions: sel.permissions }).then(reload).then(() => setSel(null)), 'حُفظ الدور')}>حفظ الدور</button>
         {!sel.isNew && <button className="btn danger" disabled={act.busy || count(sel.id) > 0} title={count(sel.id) > 0 ? 'انقل مستخدميه لدور آخر أولاً' : undefined} onClick={() => void act.run(() => api.del(`/admin/roles/${sel.id}`).then(() => { setSel(null); return reload(); }), 'حُذف الدور')}>حذف</button>}
-      </div>
+      </div></div>
     </div>
   );
 }

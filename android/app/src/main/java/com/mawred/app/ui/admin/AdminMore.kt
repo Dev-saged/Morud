@@ -3,6 +3,7 @@ package com.mawred.app.ui.admin
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -114,7 +115,7 @@ fun AdminMoreScreen(user: SessionUser, padding: PaddingValues, focus: Focus? = n
         BackHandler { open = null; vm.clearMsg() }
         Column(Modifier.fillMaxSize()) {
             TextButton({ open = null; vm.clearMsg() }, Modifier.padding(horizontal = 8.dp)) { Text("‹ المزيد") }
-            Column(Modifier.padding(horizontal = 16.dp)) { ErrorText(st.error); st.info?.let { Text(it, color = Mawred.colors.ok) } }
+            if (open !in setOf("users", "settings")) Column(Modifier.padding(horizontal = 16.dp)) { ErrorText(st.error); st.info?.let { Text(it, color = Mawred.colors.ok) } }
             val pad = PaddingValues(16.dp, 8.dp, 16.dp, padding.calculateBottomPadding() + 16.dp)
             when (open) {
                 "shops" -> ShopsSection(vm, user, pad)
@@ -152,7 +153,7 @@ fun AdminMoreScreen(user: SessionUser, padding: PaddingValues, focus: Focus? = n
 
 @Composable
 private fun SectionList(pad: PaddingValues, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) =
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = pad, verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = pad, verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 
 @Composable
 private fun Field(label: String, value: String, onChange: (String) -> Unit, number: Boolean = false, phone: Boolean = false) =
@@ -183,7 +184,7 @@ private fun ShopsSection(vm: AdminVm, user: SessionUser, pad: PaddingValues) {
     LaunchedEffect(path) { vm.load(path) }
     when {
         mode == "new" -> { ShopForm(vm, user, pad.calculateBottomPadding()) { mode = null; vm.load(path, true) }; return }
-        mode != null -> { ShopDetail(vm, user, mode!!) { mode = null; vm.load(path, true) }; return }
+        mode != null -> { ShopDetail(vm, user, mode!!, pad.calculateBottomPadding()) { mode = null; vm.load(path, true) }; return }
     }
     SectionList(pad) {
         item {
@@ -262,7 +263,7 @@ private fun ShopForm(vm: AdminVm, user: SessionUser, bottom: androidx.compose.ui
 }
 
 @Composable
-private fun ShopDetail(vm: AdminVm, user: SessionUser, id: String, back: () -> Unit) {
+private fun ShopDetail(vm: AdminVm, user: SessionUser, id: String, bottomPad: androidx.compose.ui.unit.Dp, back: () -> Unit) {
     val st by vm.s.collectAsStateWithLifecycle()
     val path = "/shops/$id"
     val stPath = "/shops/$id/statement"
@@ -271,7 +272,7 @@ private fun ShopDetail(vm: AdminVm, user: SessionUser, id: String, back: () -> U
     var reason by remember { mutableStateOf("") }
     var limit by remember(shop) { mutableStateOf(Money.format(shop.o("credit").l("limit")).substringBefore(" ").replace(",", "")) }
     BackHandler(onBack = back)
-    SectionList(PaddingValues(16.dp)) {
+    SectionList(PaddingValues(16.dp, 8.dp, 16.dp, bottomPad + 16.dp)) {
         item { TextButton(back) { Text("‹ المحلات") } }
         if (shop == null) { item { Skeleton() }; return@SectionList }
         item {
@@ -531,7 +532,21 @@ internal fun SettingsSection(vm: AdminVm, pad: PaddingValues) {
     var holiday by remember { mutableStateOf("") }
     @Composable fun F(label: String, k: String, number: Boolean = false) = Field(label, f[k].orEmpty(), { f[k] = it }, number = number)
     @Composable fun Toggle(title: String, hint: String?, k: String) = SwitchRow(title, hint, flags[k] == true) { flags[k] = it }
-    SectionList(pad) {
+    com.mawred.app.ui.common.FormScaffold(pad.calculateBottomPadding() - 16.dp, error = st.error, info = st.info, actions = {
+        PrimaryButton(if (st.busy) "جارٍ الحفظ…" else "حفظ الإعدادات", {
+                vm.act("حُفظت الإعدادات", "PATCH", "/admin/settings", buildJsonObject {
+                    put("platformName", f["platformName"].orEmpty().trim())
+                    putJsonArray("workDays") { days.sorted().forEach { add(JsonPrimitive(it)) } }
+                    listOf("orderIntakeStart", "orderIntakeEnd", "deliveryStart", "deliveryEnd").forEach { put(it, f[it].orEmpty().trim()) }
+                    f["slaWorkingHours"]?.toDoubleOrNull()?.let { put("slaWorkingHours", it) }
+                    listOf("defaultPrepMinutes", "creditWarnPercent", "backupRetentionDays").forEach { k -> f[k]?.toLongOrNull()?.let { put(k, it) } }
+                    putJsonArray("holidays") { holidays.forEach { add(JsonPrimitive(it)) } }
+                    put("paymentMethods", JsonArray(methods.toList()))
+                    put("supplier", buildJsonObject { put("name", f["sup.name"].orEmpty()); put("phone", f["sup.phone"].orEmpty()); put("address", f["sup.address"].orEmpty()); put("taxId", f["sup.taxId"].orEmpty()) })
+                    flags.forEach { (k, v) -> put(k, v) }
+                }, reload = listOf("/settings"))
+        }, enabled = !st.busy)
+    }) {
         item { SettingsCard("المنصة والمورد", Icons.home) { F("اسم المنصة", "platformName"); F("اسم المورد على الفواتير", "sup.name"); Field("هاتف المورد", f["sup.phone"].orEmpty(), { f["sup.phone"] = it }, phone = true); F("العنوان", "sup.address"); F("الرقم الضريبي (اختياري)", "sup.taxId") } }
         item {
             SettingsCard("أيام وأوقات العمل", Icons.clock) {
@@ -562,22 +577,6 @@ internal fun SettingsSection(vm: AdminVm, pad: PaddingValues) {
                 Toggle("التحقق بخطوتين", "عند التشغيل يستطيع كل مستخدم تفعيله لحسابه من «أمان حسابي». الإيقاف يلغي طلب الرمز للجميع فوراً.", "mfaFeature")
                 F("الاحتفاظ بالنسخ الاحتياطية (يوم)", "backupRetentionDays", true)
             }
-        }
-        item {
-            PrimaryButton(if (st.busy) "جارٍ الحفظ…" else "حفظ الإعدادات", {
-                vm.act("حُفظت الإعدادات", "PATCH", "/admin/settings", buildJsonObject {
-                    put("platformName", f["platformName"].orEmpty().trim())
-                    putJsonArray("workDays") { days.sorted().forEach { add(JsonPrimitive(it)) } }
-                    listOf("orderIntakeStart", "orderIntakeEnd", "deliveryStart", "deliveryEnd").forEach { put(it, f[it].orEmpty().trim()) }
-                    f["slaWorkingHours"]?.toDoubleOrNull()?.let { put("slaWorkingHours", it) }
-                    listOf("defaultPrepMinutes", "creditWarnPercent", "backupRetentionDays").forEach { k -> f[k]?.toLongOrNull()?.let { put(k, it) } }
-                    putJsonArray("holidays") { holidays.forEach { add(JsonPrimitive(it)) } }
-                    put("paymentMethods", JsonArray(methods.toList()))
-                    put("supplier", buildJsonObject { put("name", f["sup.name"].orEmpty()); put("phone", f["sup.phone"].orEmpty()); put("address", f["sup.address"].orEmpty()); put("taxId", f["sup.taxId"].orEmpty()) })
-                    flags.forEach { (k, v) -> put(k, v) }
-                }, reload = listOf("/settings"))
-            }, enabled = !st.busy)
-            st.error?.let { Text(it, color = Mawred.colors.danger, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

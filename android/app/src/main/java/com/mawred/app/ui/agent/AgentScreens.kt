@@ -2,6 +2,7 @@ package com.mawred.app.ui.agent
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -88,7 +89,7 @@ class AgentViewModel @Inject constructor(private val api: Api, private val admin
 fun TasksScreen(vm: AgentViewModel, padding: PaddingValues, name: String = "") {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, padding.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, padding.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             val me: com.mawred.app.ui.common.MeViewModel = androidx.hilt.navigation.compose.hiltViewModel()
             val m by me.summary.collectAsStateWithLifecycle()

@@ -1,5 +1,6 @@
 package com.mawred.app.ui.shop
 
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -166,46 +167,47 @@ fun CartScreen(rows: List<CartRow>, checkout: CheckoutUi, vm: ShopViewModel, pad
     }
     com.mawred.app.ui.common.AskNotifyWhen(checkout.queued)
     if (rows.isEmpty()) { if (checkout.queued) Box(Modifier.padding(16.dp)) { Notice("حُفظ الطلب وسيُرسل تلقائياً عند عودة الاتصال، وبيوصلك إشعار لما يوصل") } else Empty("السلة فارغة"); return }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, padding.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val q = checkout.quote
+    val blocked = rows.any { it.product == null || !it.product.available }
+    com.mawred.app.ui.common.FormScaffold(padding.calculateBottomPadding(), error = checkout.error, actions = {
+        if (q != null && q.discount > 0) Row(Modifier.fillMaxWidth()) { Text("خصم العروض", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Mawred.colors.ok); Text("− ${Money.format(q.discount)}", style = MaterialTheme.typography.bodyMedium.merge(Tabular), color = Mawred.colors.ok) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (q != null) "الإجمالي" else "الإجمالي التقديري", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(Money.format(q?.total ?: rows.sumOf { it.total }), style = MaterialTheme.typography.titleLarge.merge(Tabular))
+        }
+        if (blocked) Text("احذف الأصناف غير المتاحة للمتابعة", color = Mawred.colors.danger, style = MaterialTheme.typography.bodySmall)
+        PrimaryButton(if (checkout.busy) "جارٍ الإرسال…" else "تأكيد وإرسال الطلب", vm::submit, enabled = !checkout.busy && !blocked)
+    }) {
         item { Notice("مسودة محفوظة على الجهاز — تبقى حتى بلا نت") }
         items(rows, key = { "${it.line.productId}|${it.line.unitId}" }) { r ->
             val su = r.product?.units?.firstOrNull { it.unitId == r.line.unitId }
             val step = su?.stepMilli ?: 1000
             Card {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(r.product?.name ?: "منتج لم يعد متاحاً", style = MaterialTheme.typography.titleSmall, color = if (r.product == null) Mawred.colors.danger else Mawred.colors.ink)
-                        Text("${r.unitName} × ${Money.ltr(Money.formatQty(r.line.qtyMilli))}", style = MaterialTheme.typography.bodySmall, color = Mawred.colors.mute)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(r.product?.name ?: "منتج لم يعد متاحاً", style = MaterialTheme.typography.titleSmall, color = if (r.product == null) Mawred.colors.danger else Mawred.colors.ink)
+                            Text(r.unitName, style = MaterialTheme.typography.bodySmall, color = Mawred.colors.mute)
+                        }
+                        Text(Money.format(r.total), style = MaterialTheme.typography.titleSmall.merge(Tabular))
                     }
-                    IconButton({ vm.setQty(r.line, r.line.qtyMilli - step) }, Modifier.semantics { contentDescription = "إنقاص" }) { Icon(Icons.minus, null) }
-                    Text(Money.formatQty(r.line.qtyMilli), style = MaterialTheme.typography.titleMedium.merge(Tabular))
-                    IconButton({ vm.setQty(r.line, r.line.qtyMilli + step) }, Modifier.semantics { contentDescription = "زيادة" }) { Icon(Icons.plus, null) }
-                    Text(Money.format(r.total), style = MaterialTheme.typography.titleSmall.merge(Tabular))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton({ vm.setQty(r.line, r.line.qtyMilli - step) }, Modifier.semantics { contentDescription = "إنقاص" }) { Icon(Icons.minus, null) }
+                        Text(Money.formatQty(r.line.qtyMilli), style = MaterialTheme.typography.titleMedium.merge(Tabular))
+                        IconButton({ vm.setQty(r.line, r.line.qtyMilli + step) }, Modifier.semantics { contentDescription = "زيادة" }) { Icon(Icons.plus, null) }
+                    }
                 }
             }
         }
         item {
-            Spacer(Modifier.height(8.dp))
-            val q = checkout.quote
-            if (q != null && q.discount > 0) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { Text("قبل الخصم", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Mawred.colors.mute); Text(Money.format(q.subtotal), style = MaterialTheme.typography.bodyMedium.merge(Tabular), color = Mawred.colors.mute) }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { Text("خصم العروض", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Mawred.colors.ok); Text("− ${Money.format(q.discount)}", style = MaterialTheme.typography.bodyMedium.merge(Tabular), color = Mawred.colors.ok) }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-                Text(if (q != null) "الإجمالي" else "الإجمالي التقديري", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Text(Money.format(q?.total ?: rows.sumOf { it.total }), style = MaterialTheme.typography.titleLarge.merge(Tabular))
-            }
+            if (q != null && q.discount > 0) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { Text("قبل الخصم", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Mawred.colors.mute); Text(Money.format(q.subtotal), style = MaterialTheme.typography.bodyMedium.merge(Tabular), color = Mawred.colors.mute) }
             if (q == null) Text("بلا اتصال: الإجمالي تقديري، ويُعاد حسابه بالعروض عند الإرسال.", style = MaterialTheme.typography.bodySmall, color = Mawred.colors.mute)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             Text("طريقة الدفع", style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 checkout.methods.forEach { m -> FilterChip(checkout.method == m, { vm.method(m) }, { Text(if (m == "credit") "آجل" else "نقدي عند الاستلام") }) }
             }
             OutlinedTextField(checkout.notes, vm::notes, Modifier.fillMaxWidth(), label = { Text("ملاحظات للطلب (اختياري)") }, minLines = 2)
-            ErrorText(checkout.error)
-            Spacer(Modifier.height(8.dp))
-            PrimaryButton(if (checkout.busy) "جارٍ الإرسال…" else "تأكيد وإرسال الطلب", vm::submit, enabled = !checkout.busy && rows.none { it.product == null || it.product.available.not() })
-            if (rows.any { it.product == null || !it.product.available }) Text("احذف الأصناف غير المتاحة للمتابعة", color = Mawred.colors.danger, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

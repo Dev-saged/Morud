@@ -345,3 +345,8 @@
 - أندرويد: `ui/common/Forms.kt` (`FormScaffold` شريط إجراء ثابت مع imePadding و bottomInset، `PasswordChoiceField`, `UsernameSuggestions`, `CreatedCard`)؛ `UserForm` و`ShopForm` عليه؛ `ProfilePanel` في `SecurityScreen.kt`.
 - سبب «0597857250 مرفوض» الحقيقي: الرقم مسجل لحساب المحل abadla فرفض الخادم الحساب الثاني بـCONFLICT.
 - سبب اختفاء الزر: `UserForm` كان `LazyColumn(PaddingValues(16.dp))` يتجاهل حشوة شريط التنقل، ومعطلاً بصمت حتى اختيار دور؛ وخانة الاسم Ascii وتحذف المسافات.
+
+## v1.2.0 — هيكل النماذج
+- أندرويد: كل نموذج كامل الشاشة على `FormScaffold(bottomInset)`: UserForm, ShopForm, RoleForm, SettingsSection, CartScreen. `AdminVm.fail(msg)` لرسالة النقص و`errorDetails`. القوائم `Modifier.fillMaxSize().imePadding()`. ShopDetail يأخذ `bottomPad`.
+- ويب: `.sticky-actions` عمودي ومعه `act.view`؛ في `.shop` يرتفع فوق شريط التنقل (`bottom: 65px + safe-area`). الإشعار `.toast` أعلى الشاشة و`pointer-events:none`. `scroll-padding-bottom` يمنع وقوع التركيز تحت الشريط.
+- اختبارات: `web/e2e/layout.spec.ts` (elementFromPoint على مركز وطرفي كل زر أساسي، بلا تمرير أفقي، ≥40px؛ iPhone SE/سطح المكتب × خط 100/130% × 4 متصفحات). `android/.../shots/FormLayoutShot.kt` (360×640، fontScale 1.3، شريط 80dp) — يعمل مع `-Dshots=1`.
