@@ -63,7 +63,7 @@ function ShopForm({ done }: { done: () => void }) {
       if (can('shops.credit.manage')) { body.paymentTerms = credit.enabled ? ['cash', 'credit'] : ['cash']; body.credit = { enabled: credit.enabled, limit: toAgorot(credit.limit) }; }
       try {
         const r = await api.post<{ tempPassword: string | null; phoneLogin: boolean }>('/admin/shops', body, crypto.randomUUID().replace(/-/g, ''));
-        setResult({ username: f.username!, tempPassword: r.tempPassword, phoneLogin: r.phoneLogin, phone: f.phone || null, mustChange: pw.mustChange, manual: pw.mode === 'manual' });
+        setResult({ name: f.ownerName, username: f.username!, tempPassword: r.tempPassword, phoneLogin: r.phoneLogin, phone: f.phone || null, mustChange: pw.mustChange, manual: pw.mode === 'manual' });
       } catch (e) {
         if (e instanceof ApiError && Array.isArray(e.details?.suggestions)) setSugg(e.details!.suggestions as string[]);
         throw e;

@@ -109,6 +109,12 @@ describe('لوحة الإدارة الشاملة', () => {
     await u.click(screen.getByRole('button', { name: 'إنشاء الحساب' }));
     expect(await screen.findByText('تم إنشاء الحساب')).toBeTruthy();
     expect(screen.getByText(/لن يُستخدم للدخول/)).toBeTruthy();
+    // واتساب إلى رقمه، بلا الكلمة التي اختارها المدير
+    const wa = screen.getByRole('link', { name: /أرسل بواتساب/ }).getAttribute('href')!;
+    expect(wa).toMatch(/^https:\/\/wa\.me\/970597857250\?text=/);
+    expect(decodeURIComponent(wa)).not.toContain('Gaza2026x');
+    expect(decodeURIComponent(wa)).toContain('?login=');
+    expect(screen.getByText(/أبلغه بها شفهياً/)).toBeTruthy();
     const posts = calls.filter(([p, i]) => p === '/admin/users' && i?.method === 'POST').map(([, i]) => body(i));
     expect(posts[1]).toMatchObject({ username: 'أبو صالح2', phone: '0597857250', password: 'Gaza2026x', mustChange: true, roles: ['orders_employee'] });
   });

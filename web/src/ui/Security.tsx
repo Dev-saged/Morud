@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ApiError } from '../lib/api';
 import { useSession } from '../lib/session';
 import { Icon } from './Icons';
+import { CompatCard } from './Compat';
 import { InstallButton } from './InstallPrompt';
 
 function Qr({ text }: { text: string }) {
@@ -20,6 +21,7 @@ export function AccountSecurity() {
       <PasswordCard />
       {user?.mfaAvailable && <SecurityCard />}
       <InstallButton className="btn block" />
+      <CompatCard />
     </div>
   );
 }

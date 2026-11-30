@@ -345,7 +345,8 @@ dialog.sheet{border:0;padding:0;margin:auto auto 0;width:min(560px,100%);max-hei
 .btn.small{min-height:40px;padding-inline:var(--s3);justify-self:start}
 .cred{display:grid;gap:var(--s2);margin:var(--s3) 0;width:100%;max-width:420px}
 .cred>div{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:var(--s2);padding:var(--s2) var(--s3);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--raised)}
-.cred dt{color:var(--mute);font-size:var(--fs-sm)}.cred dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+.cred dt{color:var(--mute);font-size:var(--fs-sm);white-space:nowrap}
+@media (max-width:420px){.cred>div{grid-template-columns:1fr auto}.cred dt{grid-column:1/-1}}.cred dd{margin:0;font-weight:700;overflow-wrap:anywhere}
 .notice{padding:var(--s3);border-radius:var(--r-sm);background:color-mix(in oklch,var(--accent) 14%,var(--surface));color:var(--ink)}
 label small.mute{font-weight:400}
 /* الشريط الثابت فوق شريط التنقل السفلي في واجهة المحل */
@@ -368,3 +369,29 @@ html{scroll-padding-bottom:120px}
 label.btn{cursor:pointer}
 /* صورة غير مفرّغة: تملأ الإطار بنفس المقاس فيبقى الكتالوج متناسقاً */
 .shelf.photo{overflow:hidden;background:#fff}.shelf.photo img{max-width:none;max-height:none;width:100%;height:100%;object-fit:cover}
+
+/* v1.4 مشاركة بيانات الدخول وبطاقة الدخول */
+.share-actions{display:flex;flex-wrap:wrap;gap:var(--s2);justify-content:center}
+.share-actions .btn{flex:1 1 130px;justify-content:center;white-space:nowrap}
+dialog.sheet.login-sheet{padding:var(--s4);box-sizing:border-box;margin:auto;inset:0;width:min(440px,calc(100% - 24px));max-width:none;border-radius:var(--r-lg,20px)}
+.login-sheet .actions{display:flex;gap:var(--s2)}.login-sheet .actions .btn{flex:1;justify-content:center}
+.login-card-wrap{display:grid;gap:var(--s3)}
+.print-card{display:grid;gap:var(--s2);justify-items:center;text-align:center;padding:var(--s3);border:1px dashed var(--line);border-radius:var(--r-md)}
+.print-card ol{text-align:start;margin:0;padding-inline-start:1.2em;line-height:1.8}
+.print-head{display:flex;align-items:center;gap:var(--s2);font-size:1.2rem}
+@media print{
+  body *{visibility:hidden}
+  .print-card,.print-card *{visibility:visible}
+  .print-card{position:fixed;inset:0;margin:auto;width:9cm;height:fit-content;border:1px solid #000;color:#000;background:#fff}
+  .no-print{display:none}
+}
+/* v1.4 فحص التوافق */
+.compat-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s2)}
+.compat-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--s2)}
+.compat-list li{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:var(--s2);padding:var(--s2) 0;border-top:1px solid var(--line)}
+.compat-list li div{display:grid;gap:2px;min-width:0}
+.compat-list small{color:var(--mute);overflow-wrap:anywhere}
+.compat-dot{width:10px;height:10px;border-radius:50%;background:var(--ok)}
+.compat-warn .compat-dot{background:var(--accent)}
+.compat-bad .compat-dot{background:var(--danger)}
+@media (max-width:380px){.compat-list li{grid-template-columns:auto 1fr}.compat-list li>.btn{grid-column:2;justify-self:start}}

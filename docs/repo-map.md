@@ -346,6 +346,14 @@
 - سبب «0597857250 مرفوض» الحقيقي: الرقم مسجل لحساب المحل abadla فرفض الخادم الحساب الثاني بـCONFLICT.
 - سبب اختفاء الزر: `UserForm` كان `LazyColumn(PaddingValues(16.dp))` يتجاهل حشوة شريط التنقل، ومعطلاً بصمت حتى اختيار دور؛ وخانة الاسم Ascii وتحذف المسافات.
 
+## v1.4.0 — المشاركة والتوافق
+- الويب: `web/src/lib/share.ts` (`loginLink`، `waNumber`، `credentialsMessage`، `whatsappUrl`)، `web/src/ui/LoginCard.tsx` (`LoginCard` للطباعة بـ QR، `ShareCredentials`)، يُستدعى من `CreatedCard` (`ui/Credentials.tsx`، حقل `name`) ومن بطاقة إعادة التعيين في `admin/Users.tsx`. `Login.tsx` يقرأ `?login=` ثم يزيله. الطباعة: `@media print` يُظهر `.print-card` فقط.
+- فحص التوافق ويب: `web/src/lib/compat.ts` (دوال نقية) + `web/src/ui/Compat.tsx` (`CompatCard` في `AccountSecurity`).
+- أندرويد: `data/Share.kt` (نفس القواعد + `sendWhatsapp` مع بديل قائمة المشاركة)، `ShareCredentials` في `ui/common/Forms.kt`، `CreatedAccount.name`، `TempCard(pw, user)` في `TeamSection.kt`. `BrandConfig.WEB_URL`.
+- فحص التوافق أندرويد: `data/Compat.kt` + `CompatPanel` في `ui/common/SecurityScreen.kt` (إذن الإشعارات أول مرة ثم الإعدادات، استثناء البطارية، رفع الصور المعلقة، إعادة الفحص عند ON_RESUME).
+- قرار: لا كلمة دائمة في أي رسالة أو بطاقة؛ QR يحمل اسم الدخول والرابط فقط. التطبيق لا يلتقط روابط `?login=` (يحتاج App Links)؛ البطاقة تفتح الموقع.
+- اختبارات: `web/test/share.test.ts`، `web/test/compat.test.ts`، `web/test/admin.test.tsx` (واتساب بلا الكلمة الدائمة)، `web/e2e/layout.spec.ts` (البطاقات وفحص التوافق والرابط المعبّأ)، `android .../ShareTest.kt`.
+
 ## v1.3.0 — الصور
 - الخادم: `worker/src/api/admin/catalog.ts` يقبل png/webp/jpg (`IMAGE_KEY`)، `parseImages` يحفظ `cutout` الاختياري؛ `infra/files.ts` `inspectImage` يقرأ JPEG (SOF).
 - الويب: `web/src/lib/imagePipeline.ts` (decode/EXIF ← مربع ← تفريغ flood-fill مقترح بين 4% و92% ← alphaBox/squareAround ← علامة ← WebP 0.82، رئيسية 1600 ومصغّرة 400، `withRetry`). الواجهة في `admin/Products.tsx` (`ImageChoice`).

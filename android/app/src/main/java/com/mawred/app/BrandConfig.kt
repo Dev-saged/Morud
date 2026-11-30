@@ -14,6 +14,8 @@ object BrandConfig {
     /** نص وأيقونات فوق البرتقالي في الوضعين (مطابق للويب). */
     const val ON_ACCENT_HEX = 0xFF1B1206
     val apiUrl: String get() = BuildConfig.API_URL.trimEnd('/')
+    /** الموقع: روابط بطاقة الدخول ومشاركة بيانات الدخول. */
+    const val WEB_URL = "https://mawred.pages.dev"
     val firebaseApiKey: String get() = BuildConfig.FIREBASE_API_KEY
     val updateRepo: String get() = BuildConfig.UPDATE_REPO
     val modules = setOf("catalog", "cart", "orders", "statement", "admin.dashboard", "agent.tasks")

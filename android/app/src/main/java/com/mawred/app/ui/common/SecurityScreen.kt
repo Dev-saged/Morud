@@ -5,6 +5,11 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
@@ -47,6 +52,7 @@ fun AccountSecurity(vm: SecurityViewModel) {
         ProfilePanel(vm)
         PasswordPanel(vm)
         if (available) SecurityPanel(vm.api)
+        CompatPanel(vm.api)
     }
 }
 
@@ -165,4 +171,79 @@ fun SecurityPanel(api: Api) {
         msg?.let { Text(it, color = Mawred.colors.ok) }
         ErrorText(err)
     }
+}
+
+/** فحص التوافق: الخادم، الإشعارات، العمل بالخلفية، الكاميرا، التخزين، الصور المعلّقة، الإصدار. */
+@Composable
+fun CompatPanel(api: Api) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var checks by remember { mutableStateOf<List<com.mawred.app.data.Compat.Check>?>(null) }
+    fun run() = scope.launch {
+        checks = null
+        val t0 = System.currentTimeMillis()
+        val ok: Boolean? = try { api.get("/health"); true } catch (e: com.mawred.app.data.api.ApiException) { if (e.status == 0) null else false } catch (e: Exception) { null }
+        val ms = System.currentTimeMillis() - t0
+        val pm = ctx.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+        checks = with(com.mawred.app.data.Compat) {
+            listOf(
+                server(ok, ms),
+                notifications(com.mawred.app.data.Notifier.allowed(ctx)),
+                battery(pm.isIgnoringBatteryOptimizations(ctx.packageName)),
+                camera(ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY)),
+                storage(ctx.filesDir.usableSpace),
+                uploads(com.mawred.app.data.ImageQueue.items(ctx).size),
+                version(com.mawred.app.BuildConfig.VERSION_NAME),
+            )
+        }
+    }
+    val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { run() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { run() }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    // الرجوع من الإعدادات يعيد الفحص
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && checks != null) run() }
+        lifecycle.lifecycle.addObserver(obs); onDispose { lifecycle.lifecycle.removeObserver(obs) }
+    }
+    fun fix(f: com.mawred.app.data.Compat.Fix) {
+        when (f) {
+            com.mawred.app.data.Compat.Fix.RETRY -> run()
+            com.mawred.app.data.Compat.Fix.UPLOAD -> { com.mawred.app.data.ImageUploadWorker.schedule(ctx); run() }
+            com.mawred.app.data.Compat.Fix.NOTIFICATIONS ->
+                // أول مرة نطلب الإذن مباشرة، وبعدها (رفضه النظام) نفتح إعدادات الإشعارات
+                if (android.os.Build.VERSION.SDK_INT >= 33 && firstAsk(ctx)) askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                else runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) }
+            com.mawred.app.data.Compat.Fix.BATTERY -> runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        }
+    }
+    val c = Mawred.colors
+    Card {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("فحص التوافق", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton({ run() }) { Text("أعد الفحص") }
+            }
+            val list = checks
+            if (list == null) Text("جارٍ الفحص…", color = c.mute)
+            else {
+                val n = list.count { it.level != com.mawred.app.data.Compat.Level.OK }
+                Text(if (n == 0) "كل شيء جاهز على هذا الجهاز." else "$n ${if (n == 1) "بند يحتاج" else "بنود تحتاج"} انتباهك.", style = MaterialTheme.typography.bodySmall, color = c.mute)
+                list.forEach { ch ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        androidx.compose.foundation.layout.Box(Modifier.size(10.dp).background(when (ch.level) { com.mawred.app.data.Compat.Level.OK -> c.ok; com.mawred.app.data.Compat.Level.WARN -> c.accent; else -> c.danger }, RoundedCornerShape(50)))
+                        Column(Modifier.weight(1f)) {
+                            Text(ch.label, style = MaterialTheme.typography.titleSmall)
+                            Text(ch.detail, style = MaterialTheme.typography.bodySmall, color = c.mute)
+                        }
+                        ch.fix?.let { f -> TextButton({ fix(f) }) { Text(when (f) { com.mawred.app.data.Compat.Fix.RETRY -> "أعد"; com.mawred.app.data.Compat.Fix.NOTIFICATIONS -> "فعّل"; com.mawred.app.data.Compat.Fix.BATTERY -> "اسمح"; com.mawred.app.data.Compat.Fix.UPLOAD -> "ارفع الآن" }) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun firstAsk(ctx: android.content.Context): Boolean {
+    val p = ctx.getSharedPreferences("compat", 0)
+    return !p.getBoolean("notifyAsked", false).also { p.edit().putBoolean("notifyAsked", true).apply() }
 }

@@ -1,5 +1,6 @@
 // بيانات الدخول عند إنشاء حساب: كلمة تلقائية أو تختارها الإدارة، وبطاقة النتيجة
 import { useState } from 'react';
+import { ShareCredentials } from './LoginCard';
 import { Icon } from './Icons';
 import { Toggle } from './Toggle';
 
@@ -56,7 +57,7 @@ export function Suggestions({ items, pick }: { items: string[]; pick: (s: string
   return <div className="chips" aria-label="أسماء متاحة"><span className="mute small">متاح:</span>{items.map((s) => <button type="button" key={s} className="chip" onClick={() => pick(s)}>{s}</button>)}</div>;
 }
 
-export type Created = { username: string; tempPassword: string | null; phoneLogin?: boolean; phone?: string | null; mustChange: boolean; manual: boolean };
+export type Created = { name?: string | null; username: string; tempPassword: string | null; phoneLogin?: boolean; phone?: string | null; mustChange: boolean; manual: boolean };
 
 /** بطاقة نجاح الإنشاء: اسم الدخول، الكلمة المؤقتة (مرة واحدة)، ملاحظة الهاتف. */
 export function CreatedCard({ c, title, done }: { c: Created; title: string; done: () => void }) {
@@ -72,6 +73,7 @@ export function CreatedCard({ c, title, done }: { c: Created; title: string; don
       {c.tempPassword && <p className="mute small">تظهر مرة واحدة فقط، ويُطلب تغييرها عند أول دخول.</p>}
       {c.manual && <p className="mute small">{c.mustChange ? 'الكلمة التي اخترتها مؤقتة: سيُطلب منه تغييرها عند أول دخول.' : 'الكلمة التي اخترتها دائمة: أبلغه بها بنفسك.'}</p>}
       {c.phone && c.phoneLogin === false && <p className="notice small">الهاتف حُفظ للتواصل، ولن يُستخدم للدخول لأنه مسجّل لحساب آخر أو بصيغة غير معروفة. يدخل باسم المستخدم.</p>}
+      <ShareCredentials name={c.name} username={c.username} tempPassword={c.tempPassword} phone={c.phone} />
       <button type="button" className="btn primary block" onClick={done}>تم</button>
     </div>
   );

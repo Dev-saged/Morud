@@ -143,10 +143,10 @@ fun TeamSection(vm: AdminVm, canRoles: Boolean, pad: PaddingValues) {
     val perms = rolesData.a("permissions").map { Triple(it.s("id"), it.s("label"), it.s("scope")) }
     var openUser by rememberSaveable { mutableStateOf<String?>(null) }
     var openRole by rememberSaveable { mutableStateOf<String?>(null) }
-    var temp by remember { mutableStateOf<String?>(null) }
+    var temp by remember { mutableStateOf<Pair<String, JsonObject>?>(null) }
 
     if (rolesData != null && openUser != null) {
-        UserForm(vm, users.firstOrNull { it.s("uid") == openUser }, roles, perms, pad.calculateBottomPadding(), onTemp = { temp = it }) { openUser = null }
+        UserForm(vm, users.firstOrNull { it.s("uid") == openUser }, roles, perms, pad.calculateBottomPadding(), onTemp = { pw, usr -> temp = pw to usr }) { openUser = null }
         return
     }
     if (rolesData != null && openRole != null) {
@@ -160,20 +160,21 @@ fun TeamSection(vm: AdminVm, canRoles: Boolean, pad: PaddingValues) {
                 SegmentedButton(tab == "roles", { tab = "roles" }, SegmentedButtonDefaults.itemShape(1, 2), icon = { Icon(Icons.shield, null, Modifier.size(18.dp)) }) { Text("الأدوار · ${roles.size}") }
             }
         }
-        temp?.let { pw -> item { TempCard(pw) { temp = null } } }
+        temp?.let { (pw, usr) -> item { TempCard(pw, usr) { temp = null } } }
         if (rolesData == null) { item { Skeleton() }; return@LazyColumn }
         if (tab == "users") usersList(this, users, roles, { openUser = it }) else rolesList(this, roles, perms, users) { openRole = it }
     }
 }
 
 @Composable
-private fun TempCard(pw: String, done: () -> Unit) {
+private fun TempCard(pw: String, u: JsonObject, done: () -> Unit) {
     Card {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.check, null, tint = Mawred.colors.ok, modifier = Modifier.size(36.dp))
             Text("كلمة المرور المؤقتة تظهر مرة واحدة", style = MaterialTheme.typography.titleSmall)
             Text(Money.ltr(pw), Modifier.border(1.dp, Mawred.colors.line, RoundedCornerShape(12.dp)).padding(horizontal = 20.dp, vertical = 10.dp), style = MaterialTheme.typography.headlineSmall.merge(com.mawred.app.ui.theme.Tabular), color = Mawred.colors.primary)
             Text("أعطها للموظف؛ يُطلب منه تغييرها عند أول دخول.", style = MaterialTheme.typography.bodySmall, color = Mawred.colors.mute)
+            com.mawred.app.ui.common.ShareCredentials(u.s("displayName"), u.s("username"), pw, u.s("phone").ifBlank { null })
             TextButton(done) { Text("تم") }
         }
     }
@@ -270,7 +271,7 @@ private fun ChoiceCard(title: String, subtitle: String, on: Boolean, enabled: Bo
 }
 
 @Composable
-private fun UserForm(vm: AdminVm, u: JsonObject?, roles: List<JsonObject>, perms: List<Triple<String, String, String>>, bottom: androidx.compose.ui.unit.Dp, onTemp: (String) -> Unit, done: () -> Unit) {
+private fun UserForm(vm: AdminVm, u: JsonObject?, roles: List<JsonObject>, perms: List<Triple<String, String, String>>, bottom: androidx.compose.ui.unit.Dp, onTemp: (String, JsonObject) -> Unit, done: () -> Unit) {
     val st by vm.s.collectAsStateWithLifecycle()
     var pw by remember { mutableStateOf(com.mawred.app.ui.common.PwChoice()) }
     var created by remember { mutableStateOf<com.mawred.app.ui.common.CreatedAccount?>(null) }
@@ -302,7 +303,7 @@ private fun UserForm(vm: AdminVm, u: JsonObject?, roles: List<JsonObject>, perms
         if (u == null) PrimaryButton(if (st.busy) "جارٍ الإنشاء…" else "إنشاء الحساب", {
             if (missing != null) vm.fail(missing)
             else vm.act("أُنشئ الحساب", "POST", "/admin/users", body, idem = true, reload = listOf("/admin/users")) { r ->
-                created = com.mawred.app.ui.common.CreatedAccount(username.trim(), r.s("tempPassword").ifBlank { null }, phone.trim().ifBlank { null }, r["phoneLogin"]?.jsonPrimitive?.booleanOrNull ?: true, pw.manual, pw.mustChange)
+                created = com.mawred.app.ui.common.CreatedAccount(username.trim(), r.s("tempPassword").ifBlank { null }, phone.trim().ifBlank { null }, r["phoneLogin"]?.jsonPrimitive?.booleanOrNull ?: true, pw.manual, pw.mustChange, name.trim())
             }
         }, enabled = !st.busy)
         else PrimaryButton(if (st.busy) "جارٍ الحفظ…" else "حفظ التعديلات", { if (missing != null) vm.fail(missing) else vm.act("حُفظت التعديلات", "PATCH", "/admin/users/${u.s("uid")}", body, reload = listOf("/admin/users")) { vm.clearMsg(); done() } }, enabled = !st.busy)
@@ -365,7 +366,7 @@ private fun UserForm(vm: AdminVm, u: JsonObject?, roles: List<JsonObject>, perms
             Card {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("إدارة الحساب", style = MaterialTheme.typography.titleMedium, color = Mawred.colors.ink)
-                    OutlinedButton({ vm.act("أعيد تعيين كلمة المرور", "POST", "/admin/users/$uid/reset-password") { r -> onTemp(r.s("tempPassword")); done() } }, Modifier.fillMaxWidth()) { Icon(Icons.lock, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("إعادة تعيين كلمة المرور") }
+                    OutlinedButton({ vm.act("أعيد تعيين كلمة المرور", "POST", "/admin/users/$uid/reset-password") { r -> onTemp(r.s("tempPassword"), u!!); done() } }, Modifier.fillMaxWidth()) { Icon(Icons.lock, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("إعادة تعيين كلمة المرور") }
                     OutlinedButton({ vm.act("خرج من كل أجهزته", "POST", "/admin/users/$uid/revoke-sessions") }, Modifier.fillMaxWidth()) { Icon(Icons.logout, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("إخراجه من كل الأجهزة") }
                     Input(if (active) "سبب الإيقاف" else "سبب التفعيل", reason, { reason = it })
                     OutlinedButton({ vm.act(if (active) "أُوقف الحساب" else "فُعّل الحساب", "POST", "/admin/users/$uid/status", buildJsonObject { put("status", if (active) "suspended" else "active"); put("reason", reason) }, reload = listOf("/admin/users")) { done() } },

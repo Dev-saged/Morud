@@ -18,7 +18,8 @@ async function check(page: Page, screen: string) {
   const problems = await page.evaluate(() => {
     const out: string[] = [];
     if (document.documentElement.scrollWidth > innerWidth + 1) out.push(`تمرير أفقي ${document.documentElement.scrollWidth}>${innerWidth}`);
-    const buttons = [...document.querySelectorAll<HTMLElement>('.btn.primary, .sticky-actions button, .bottom-nav button')].filter((b) => b.offsetParent !== null && !b.closest('[hidden],[inert]'));
+    const root: ParentNode = document.querySelector('dialog[open]') ?? document; // النافذة المفتوحة تغطي ما خلفها عمداً
+    const buttons = [...root.querySelectorAll<HTMLElement>('.btn.primary, .sticky-actions button, .bottom-nav button')].filter((b) => b.offsetParent !== null && !b.closest('[hidden],[inert]'));
     for (const b of buttons) {
       b.scrollIntoView({ block: 'nearest' });
       b.focus({ preventScroll: true });
@@ -125,5 +126,43 @@ for (const size of SIZES) for (const big of [false, true]) {
       await go('أمان حسابي');
       await check(page, 'security');
     });
+  });
+}
+
+test('رابط بطاقة الدخول يملأ المعرّف ثم يختفي من العنوان', async ({ page }) => {
+  await mockBackend(page, shopUser as never, {});
+  await page.goto('/?login=abod%40Morud.ps');
+  await expect(page.getByLabel('المعرّف')).toHaveValue('abod@Morud.ps');
+  expect(new URL(page.url()).searchParams.get('login')).toBeNull();
+});
+
+for (const s of SIZES) {
+  test(`بعد الإنشاء: بطاقة النتيجة وبطاقة الدخول وفحص التوافق — ${s.name}`, async ({ page }) => {
+    await page.setViewportSize(s);
+    await mockBackend(page, admin as never, { ...adminRoutes, 'POST /admin/users': () => ({ status: 201, json: { uid: 'u9', tempPassword: 'Kq7-mz4P', phoneLogin: true, mustChangePassword: true } }) });
+    await page.goto('/');
+    await login(page);
+    await page.getByRole('heading', { name: 'لوحة المعلومات' }).waitFor();
+    await page.getByRole('button', { name: 'المستخدمون', exact: true }).first().click();
+    await page.getByRole('button', { name: /مستخدم جديد/ }).click();
+    await page.getByLabel('الاسم').fill('سامر الهندي');
+    await page.getByLabel(/^اسم الدخول/).fill('samer');
+    await page.getByLabel(/^الهاتف/).fill('0597857250');
+    await page.getByRole('button', { name: /موظف الطلبات/ }).click();
+    await page.getByRole('button', { name: 'إنشاء الحساب' }).click();
+    await page.getByText('تم إنشاء الحساب').waitFor();
+    await check(page, 'created');
+    await page.screenshot({ path: `test-results/review-created-${s.name}.png`, fullPage: true });
+    await page.getByRole('button', { name: /بطاقة دخول/ }).click();
+    await expect(page.getByRole('img', { name: /رمز QR/ })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'بطاقة الدخول' })).not.toContainText('Kq7-mz4P');
+    await check(page, 'login-card');
+    await page.screenshot({ path: `test-results/review-card-${s.name}.png` });
+    await page.getByRole('button', { name: 'إغلاق' }).click();
+    await page.getByRole('button', { name: 'تم' }).click();
+    await page.getByRole('button', { name: 'أمان حسابي', exact: true }).first().click();
+    await page.getByText(/كل شيء جاهز|انتباهك/).waitFor();
+    await check(page, 'compat');
+    await page.locator('.compat').screenshot({ path: `test-results/review-compat-${s.name}.png` });
   });
 }

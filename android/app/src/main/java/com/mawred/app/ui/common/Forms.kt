@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -143,7 +144,7 @@ fun UsernameSuggestions(items: List<String>, pick: (String) -> Unit) {
     }
 }
 
-data class CreatedAccount(val username: String, val tempPassword: String?, val phone: String?, val phoneLogin: Boolean, val manual: Boolean, val mustChange: Boolean)
+data class CreatedAccount(val username: String, val tempPassword: String?, val phone: String?, val phoneLogin: Boolean, val manual: Boolean, val mustChange: Boolean, val name: String? = null)
 
 /** بطاقة نجاح الإنشاء: اسم الدخول، الكلمة المؤقتة مرة واحدة، وملاحظة الهاتف. */
 @Composable
@@ -163,6 +164,7 @@ fun CreatedCard(c: CreatedAccount, title: String, bottomInset: Dp, extra: @Compo
                 if (c.tempPassword != null) Text("تظهر مرة واحدة فقط، ويُطلب تغييرها عند أول دخول.", style = MaterialTheme.typography.bodySmall, color = Mawred.colors.mute)
                 if (c.manual) Text(if (c.mustChange) "الكلمة التي اخترتها مؤقتة: سيُطلب منه تغييرها عند أول دخول." else "الكلمة التي اخترتها دائمة: أبلغه بها بنفسك.", style = MaterialTheme.typography.bodySmall, color = Mawred.colors.mute)
                 if (!c.phone.isNullOrBlank() && !c.phoneLogin) Notice("الهاتف حُفظ للتواصل، ولن يُستخدم للدخول لأنه مسجّل لحساب آخر أو بصيغة غير معروفة. يدخل باسم المستخدم.")
+                ShareCredentials(c.name, c.username, c.tempPassword, c.phone)
                 extra()
             }
         }
@@ -177,5 +179,20 @@ private fun CredRow(label: String, value: String, copy: () -> Unit) {
             Text(value, style = MaterialTheme.typography.titleMedium, color = Mawred.colors.ink)
         }
         IconButton(copy) { Icon(Icons.copy, "نسخ $label") }
+    }
+}
+
+
+/** بعد الإنشاء أو إعادة التعيين: واتساب إلى رقمه (أو أي تطبيق)، بلا الكلمة الدائمة أبداً. */
+@Composable
+fun ShareCredentials(name: String?, username: String, tempPassword: String?, phone: String?) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val text = com.mawred.app.data.Share.message(name, username, tempPassword)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.OutlinedButton({ com.mawred.app.data.Share.sendWhatsapp(ctx, text, phone) }, Modifier.weight(1f).heightIn(min = 48.dp)) { Icon(Icons.whatsapp, null, Modifier.size(18.dp)); Text("  واتساب") }
+            androidx.compose.material3.OutlinedButton({ com.mawred.app.data.Share.shareText(ctx, text) }, Modifier.weight(1f).heightIn(min = 48.dp)) { Icon(Icons.share, null, Modifier.size(18.dp)); Text("  مشاركة") }
+        }
+        if (tempPassword == null) Text("الرسالة بلا كلمة مرور: أبلغه بها شفهياً.", style = MaterialTheme.typography.bodySmall, color = Mawred.colors.mute)
     }
 }

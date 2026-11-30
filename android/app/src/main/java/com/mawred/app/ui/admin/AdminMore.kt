@@ -240,7 +240,7 @@ private fun ShopForm(vm: AdminVm, user: SessionUser, bottom: androidx.compose.ui
                         }
                     }
                     vm.act("أُنشئ المحل وحساب صاحبه", "POST", "/admin/shops", body, idem = true) { r ->
-                        created = com.mawred.app.ui.common.CreatedAccount(f[7].trim(), r.s("tempPassword").ifBlank { null }, f[2].trim().ifBlank { null }, r["phoneLogin"]?.jsonPrimitive?.booleanOrNull ?: true, pw.manual, pw.mustChange)
+                        created = com.mawred.app.ui.common.CreatedAccount(f[7].trim(), r.s("tempPassword").ifBlank { null }, f[2].trim().ifBlank { null }, r["phoneLogin"]?.jsonPrimitive?.booleanOrNull ?: true, pw.manual, pw.mustChange, f[1].trim())
                     }
                 }
             }

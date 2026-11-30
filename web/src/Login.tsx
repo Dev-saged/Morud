@@ -7,7 +7,12 @@ import { Icon, LogoMark } from './ui/Icons';
 export function Login() {
   const { login, loginMfa, api } = useSession();
   const saved = rememberedLogin();
-  const [identifier, setId] = useState(saved.identifier);
+  // رابط بطاقة الدخول ‎?login=‎ يملأ المعرّف، ثم يُزال من شريط العنوان
+  const [identifier, setId] = useState(() => {
+    const q = new URLSearchParams(location.search).get('login');
+    if (q) { const u = new URL(location.href); u.searchParams.delete('login'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
+    return q?.trim() || saved.identifier;
+  });
   const [remember, setRemember] = useState(saved.remember);
   const [password, setPw] = useState('');
   const [show, setShow] = useState(false);

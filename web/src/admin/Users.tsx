@@ -3,6 +3,7 @@ import { formatDate } from '../lib/format';
 import { useSession } from '../lib/session';
 import { Icon } from '../ui/Icons';
 import { ApiError } from '../lib/api';
+import { ShareCredentials } from '../ui/LoginCard';
 import { CreatedCard, PasswordChoice, Suggestions, initialPw, pwBody, pwValid, type Created, type PwChoice } from '../ui/Credentials';
 import { Field, Loading, useAction, useLoad } from './kit';
 
@@ -141,7 +142,7 @@ function UserForm({ user, roles, perms, done }: { user: User | null; roles: Role
       try {
         if (user) { await api.patch(`/admin/users/${user.uid}`, body); done(); return; }
         const r = await api.post<{ tempPassword: string | null; phoneLogin: boolean }>('/admin/users', { ...body, ...pwBody(pw), shopIds: [] }, crypto.randomUUID().replace(/-/g, ''));
-        setCreated({ username: f.username, tempPassword: r.tempPassword, phoneLogin: r.phoneLogin, phone: f.phone || null, mustChange: pw.mustChange, manual: pw.mode === 'manual' });
+        setCreated({ name: f.displayName, username: f.username, tempPassword: r.tempPassword, phoneLogin: r.phoneLogin, phone: f.phone || null, mustChange: pw.mustChange, manual: pw.mode === 'manual' });
       } catch (e) {
         if (e instanceof ApiError && Array.isArray(e.details?.suggestions)) setSugg(e.details!.suggestions as string[]);
         throw e;
@@ -154,7 +155,8 @@ function UserForm({ user, roles, perms, done }: { user: User | null; roles: Role
       <Icon name="check" size={40} />
       <h2>{user ? 'أُعيد تعيين كلمة المرور' : 'تم إنشاء الحساب'}</h2>
       {temp && <><p>كلمة المرور المؤقتة تظهر مرة واحدة فقط. أعطها للموظف وسيُطلب منه تغييرها عند أول دخول.</p><p className="temp-pass num" dir="ltr">{temp}</p>
-        <button className="btn" onClick={() => void navigator.clipboard?.writeText(temp)}><Icon name="copy" /> نسخ</button></>}
+        <button className="btn" onClick={() => void navigator.clipboard?.writeText(temp)}><Icon name="copy" /> نسخ</button>
+        {user && <ShareCredentials name={user.displayName} username={user.username} tempPassword={temp} phone={user.phone} />}</>}
       <button className="btn primary" onClick={done}>تم</button>
     </div>
   );
