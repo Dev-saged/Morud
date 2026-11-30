@@ -47,6 +47,8 @@ object Icons {
     val shield: ImageVector by lazy { icon("shield", "M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM9 12l2 2 4-4") }
     val chat: ImageVector by lazy { icon("chat", "M4 5h16v11H9l-5 4z") }
     val print: ImageVector by lazy { icon("print", "M7 9V4h10v5M6 17H4v-7h16v7h-2M7 14h10v6H7z") }
+    val eyeOff: ImageVector by lazy { icon("eyeOff", "M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-2.9 3.6M6.6 6.6C4 8.3 2.5 12 2.5 12S6 18.5 12 18.5c1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2") }
+    val copy: ImageVector by lazy { icon("copy", "M9 9h10v10H9zM5 15V5h10") }
     val eye: ImageVector by lazy { icon("eye", "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z") }
     val pin: ImageVector by lazy { icon("pin", "M12 21s-6-5.5-6-10.5a6 6 0 1 1 12 0C18 15.5 12 21 12 21zM12 8.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z") }
     val phone: ImageVector by lazy { icon("phone", "M6.5 4h3l1.5 4-2 1.5a10 10 0 0 0 5.5 5.5l1.5-2 4 1.5v3a1.5 1.5 0 0 1-1.5 1.5A15.5 15.5 0 0 1 5 5.5 1.5 1.5 0 0 1 6.5 4z") }

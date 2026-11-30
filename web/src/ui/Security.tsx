@@ -1,6 +1,6 @@
 // أمان الحساب: تفعيل التحقق بخطوتين برمز QR (أو المفتاح يدوياً)، وإيقافه برمز صحيح
 import qrcode from 'qrcode-generator';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ApiError } from '../lib/api';
 import { useSession } from '../lib/session';
 import { Icon } from './Icons';
@@ -16,10 +16,48 @@ export function AccountSecurity() {
   const { user } = useSession();
   return (
     <div className="security-stack">
+      <ProfileCard />
       <PasswordCard />
       {user?.mfaAvailable && <SecurityCard />}
       <InstallButton className="btn block" />
     </div>
+  );
+}
+
+type Profile = { displayName: string; username: string; phone: string | null };
+
+/** بياناتي: الاسم بحرية، والهاتف بكلمة المرور الحالية. */
+function ProfileCard() {
+  const { api } = useSession();
+  const [p, setP] = useState<Profile | null>(null);
+  const [f, setF] = useState({ displayName: '', phone: '', cur: '' });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok?: string; err?: string }>({});
+  useEffect(() => { api.get<Profile>('/me/profile').then((r) => { setP(r); setF({ displayName: r.displayName, phone: r.phone ?? '', cur: '' }); }).catch(() => undefined); }, [api]);
+  if (!p) return null;
+  const phoneChanged = f.phone.trim() !== (p.phone ?? '');
+  const dirty = phoneChanged || f.displayName.trim() !== p.displayName;
+  const save = async () => {
+    setBusy(true); setMsg({});
+    try {
+      const r = await api.patch<Profile & { phoneLogin: boolean }>('/me/profile', { displayName: f.displayName, ...(phoneChanged ? { phone: f.phone.trim() || null, currentPassword: f.cur } : {}) });
+      setP(r); setF({ displayName: r.displayName, phone: r.phone ?? '', cur: '' });
+      setMsg({ ok: r.phone && !r.phoneLogin ? 'حُفظت بياناتك. الهاتف للتواصل فقط ولن يُستخدم للدخول.' : 'حُفظت بياناتك' });
+    } catch (e) { setMsg({ err: e instanceof ApiError ? e.message : 'تعذّر الحفظ' }); } finally { setBusy(false); }
+  };
+  return (
+    <section className="panel security">
+      <h3><span><Icon name="user" size={18} /> بياناتي</span></h3>
+      <form className="pw-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <label>اسم الدخول<input dir="auto" value={p.username} readOnly aria-readonly="true" /><small className="mute">تغيّره الإدارة عند الحاجة</small></label>
+        <label>الاسم<input value={f.displayName} onChange={(e) => setF({ ...f, displayName: e.target.value })} /></label>
+        <label>الهاتف (اختياري)<input dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="0597857250" /></label>
+        {phoneChanged && <label>كلمة المرور الحالية (لتأكيد تغيير الهاتف)<input type="password" autoComplete="current-password" value={f.cur} onChange={(e) => setF({ ...f, cur: e.target.value })} /></label>}
+        <button className="btn primary" disabled={busy || !dirty || !f.displayName.trim() || (phoneChanged && !f.cur)}>{busy ? 'جارٍ الحفظ…' : 'حفظ بياناتي'}</button>
+      </form>
+      {msg.ok && <p className="ok-text" role="status">{msg.ok}</p>}
+      {msg.err && <p className="error" role="alert">{msg.err}</p>}
+    </section>
   );
 }
 

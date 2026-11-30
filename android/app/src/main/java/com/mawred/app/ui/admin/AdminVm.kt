@@ -14,7 +14,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import javax.inject.Inject
 
-data class AdminState(val data: Map<String, JsonObject> = emptyMap(), val busy: Boolean = false, val error: String? = null, val info: String? = null, val loading: Set<String> = emptySet())
+data class AdminState(val data: Map<String, JsonObject> = emptyMap(), val busy: Boolean = false, val error: String? = null, val info: String? = null, val errorDetails: kotlinx.serialization.json.JsonObject? = null, val loading: Set<String> = emptySet())
 
 /** نموذج عام لأقسام الإدارة: تحميل مسارات JSON وتنفيذ إجراءات بصلاحيات الخادم نفسها التي يستخدمها الويب. */
 @HiltViewModel
@@ -34,16 +34,17 @@ class AdminVm @Inject constructor(private val api: Api) : ViewModel() {
 
     fun act(ok: String, method: String, path: String, body: JsonElement? = null, idem: Boolean = false, reload: List<String> = emptyList(), after: (JsonObject) -> Unit = {}) {
         if (_s.value.busy) return
-        _s.update { it.copy(busy = true, error = null, info = null) }
+        _s.update { it.copy(busy = true, error = null, info = null, errorDetails = null) }
         viewModelScope.launch {
             try {
                 val r = api.request(method, path, body, if (idem) newIdempotencyKey() else null)
                 _s.update { it.copy(busy = false, info = ok) }
                 after(r)
                 reload.forEach { load(it, force = true) }
-            } catch (e: ApiException) { _s.update { it.copy(busy = false, error = e.message) } }
+            } catch (e: ApiException) { _s.update { it.copy(busy = false, error = e.message, errorDetails = e.details) } }
         }
     }
 
-    fun clearMsg() = _s.update { it.copy(error = null, info = null) }
+    fun clearMsg() = _s.update { it.copy(error = null, info = null, errorDetails = null) }
+    fun fail(msg: String) = _s.update { it.copy(error = msg, info = null) }
 }

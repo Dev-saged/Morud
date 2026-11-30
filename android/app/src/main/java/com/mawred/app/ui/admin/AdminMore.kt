@@ -182,7 +182,7 @@ private fun ShopsSection(vm: AdminVm, user: SessionUser, pad: PaddingValues) {
     val path = "/admin/shops?q=${enc(q)}"
     LaunchedEffect(path) { vm.load(path) }
     when {
-        mode == "new" -> { ShopForm(vm, user) { mode = null; vm.load(path, true) }; return }
+        mode == "new" -> { ShopForm(vm, user, pad.calculateBottomPadding()) { mode = null; vm.load(path, true) }; return }
         mode != null -> { ShopDetail(vm, user, mode!!) { mode = null; vm.load(path, true) }; return }
     }
     SectionList(pad) {
@@ -211,34 +211,52 @@ private fun ShopsSection(vm: AdminVm, user: SessionUser, pad: PaddingValues) {
 }
 
 @Composable
-private fun ShopForm(vm: AdminVm, user: SessionUser, done: () -> Unit) {
+private fun ShopForm(vm: AdminVm, user: SessionUser, bottom: androidx.compose.ui.unit.Dp, done: () -> Unit) {
     val st by vm.s.collectAsStateWithLifecycle()
     val f = remember { mutableStateListOf("", "", "", "", "", "", "", "") }
-    val labels = listOf("اسم المحل", "اسم صاحب المحل", "الهاتف الأساسي", "هاتف بديل", "المنطقة", "المدينة", "العنوان التفصيلي", "اسم المستخدم لصاحب المحل (لاتيني)")
+    val labels = listOf("اسم المحل", "اسم صاحب المحل", "الهاتف (اختياري)", "هاتف بديل (اختياري)", "المنطقة", "المدينة", "العنوان التفصيلي", "اسم الدخول لصاحب المحل")
+    val required = listOf(0, 1, 4, 5, 6, 7)
     var credit by remember { mutableStateOf(false) }
     var limit by remember { mutableStateOf("") }
-    var temp by remember { mutableStateOf<String?>(null) }
-    SectionList(PaddingValues(16.dp)) {
-        item { TempPassword(temp) { temp = null; done() } }
-        if (temp == null) {
-            items(labels.size) { i -> Field(labels[i], f[i], { f[i] = it }, phone = i in 2..3) }
-            if (user.can("shops.credit.manage")) item {
-                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(credit, { credit = it }); Text("يسمح بالدفع الآجل") }
-                if (credit) Field("الحد الائتماني (₪)", limit, { limit = it }, number = true)
-            }
-            item {
-                PrimaryButton("إنشاء المحل", {
+    var pw by remember { mutableStateOf(com.mawred.app.ui.common.PwChoice()) }
+    var created by remember { mutableStateOf<com.mawred.app.ui.common.CreatedAccount?>(null) }
+    BackHandler { vm.clearMsg(); done() }
+    created?.let { c -> com.mawred.app.ui.common.CreatedCard(c, "تم إنشاء المحل وحساب صاحبه", bottom) { vm.clearMsg(); done() }; return }
+    val sugg = st.errorDetails?.get("suggestions")?.let { runCatching { it.jsonArray.map { x -> x.jsonPrimitive.content } }.getOrNull() }.orEmpty()
+    com.mawred.app.ui.common.FormScaffold(bottom, error = st.error, actions = {
+        PrimaryButton(if (st.busy) "جارٍ الإنشاء…" else "إنشاء المحل", {
+            val miss = required.firstOrNull { f[it].isBlank() }
+            when {
+                miss != null -> vm.fail("اكتب ${labels[miss]}")
+                !pw.valid -> vm.fail("كلمة المرور لا تحقق الشروط")
+                else -> {
                     val body = buildJsonObject {
-                        put("name", f[0]); put("ownerName", f[1]); put("phone", f[2]); put("phoneAlt", f[3]); put("region", f[4]); put("city", f[5]); put("address", f[6])
-                        putJsonObject("owner") { put("username", f[7]) }
+                        put("name", f[0].trim()); put("ownerName", f[1].trim()); if (f[2].isNotBlank()) put("phone", f[2].trim()); put("phoneAlt", f[3].trim()); put("region", f[4].trim()); put("city", f[5].trim()); put("address", f[6].trim())
+                        putJsonObject("owner") { put("username", f[7].trim()); if (pw.manual) { put("password", pw.password); put("mustChange", pw.mustChange) } }
                         if (user.can("shops.credit.manage")) {
                             putJsonArray("paymentTerms") { add(JsonPrimitive("cash")); if (credit) add(JsonPrimitive("credit")) }
                             putJsonObject("credit") { put("enabled", credit); put("limit", Money.parse(limit) ?: 0) }
                         }
                     }
-                    vm.act("أُنشئ المحل وحساب صاحبه", "POST", "/admin/shops", body, idem = true) { r -> temp = r.s("tempPassword").ifBlank { null } ?: run { done(); null } }
-                }, enabled = !st.busy)
+                    vm.act("أُنشئ المحل وحساب صاحبه", "POST", "/admin/shops", body, idem = true) { r ->
+                        created = com.mawred.app.ui.common.CreatedAccount(f[7].trim(), r.s("tempPassword").ifBlank { null }, f[2].trim().ifBlank { null }, r["phoneLogin"]?.jsonPrimitive?.booleanOrNull ?: true, pw.manual, pw.mustChange)
+                    }
+                }
             }
+        }, enabled = !st.busy)
+    }) {
+        item { TextButton({ vm.clearMsg(); done() }) { Text("‹ المحلات") } }
+        item { Text("محل جديد", style = MaterialTheme.typography.headlineSmall) }
+        items(7) { i -> Field(labels[i], f[i], { f[i] = it }, phone = i in 2..3) }
+        item {
+            Text("حساب صاحب المحل", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+            OutlinedTextField(f[7], { f[7] = it }, Modifier.fillMaxWidth(), label = { Text(labels[7]) }, singleLine = true, supportingText = { Text("أي اسم بالعربي أو الإنجليزي") })
+            com.mawred.app.ui.common.UsernameSuggestions(sugg) { f[7] = it; vm.clearMsg() }
+        }
+        item { com.mawred.app.ui.common.PasswordChoiceField(pw) { pw = it } }
+        if (user.can("shops.credit.manage")) item {
+            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(credit, { credit = it }); Text("يسمح بالدفع الآجل") }
+            if (credit) Field("الحد الائتماني (₪)", limit, { limit = it }, number = true)
         }
     }
 }

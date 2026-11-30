@@ -10,7 +10,7 @@ import { fail } from '../api/http';
 export async function bootstrap(s: Services, owner: { username: string; displayName: string; phone?: string; email?: string; password?: string }) {
   if (await s.db.get('system/bootstrap')) throw fail('ALREADY_BOOTSTRAPPED', 'النظام مهيأ مسبقاً');
   // التحقق قبل كتابة علامة التهيئة، حتى لا يبقى النظام مهيأً بلا مالك
-  const acc = parseAccount({ ...owner, roles: ['super_admin'], grant: [], deny: [], shopIds: [], expiresAt: null }) as AccountInput;
+  const acc = parseAccount({ ...owner, roles: ['super_admin'], grant: [], deny: [], shopIds: [], expiresAt: null, mustChange: false }) as AccountInput;
   const ctx: Ctx = { req: new Request('https://bootstrap.local/'), url: new URL('https://bootstrap.local/'), s, requestId: s.id(), ip: 'cli', device: 'bootstrap', workContext: null, user: null };
   await s.db.runTransaction(async (tx) => {
     if (await tx.get('system/bootstrap')) throw fail('ALREADY_BOOTSTRAPPED', 'النظام مهيأ مسبقاً');

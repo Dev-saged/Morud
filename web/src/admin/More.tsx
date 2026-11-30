@@ -81,14 +81,8 @@ export function Promotions() {
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
 /** مفتاح تشغيل/إيقاف بعنوان وشرح سطر واحد. */
-export function Toggle({ title, hint, on, set }: { title: string; hint?: string; on: boolean; set: (v: boolean) => void }) {
-  return (
-    <label className="switch-row">
-      <span><b>{title}</b>{hint && <small className="mute">{hint}</small>}</span>
-      <input type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => set(e.target.checked)} aria-checked={on} />
-    </label>
-  );
-}
+import { Toggle } from '../ui/Toggle';
+export { Toggle };
 
 const SET_KEYS = ['platformName', 'workDays', 'orderIntakeStart', 'orderIntakeEnd', 'deliveryStart', 'deliveryEnd', 'slaWorkingHours', 'defaultPrepMinutes', 'holidays', 'paymentMethods', 'creditWarnPercent', 'backupRetentionDays', 'supplier', 'creditBlocksDeferredOrders', 'newOrderSound', 'mfaFeature'] as const;
 const NUMS = new Set(['slaWorkingHours', 'defaultPrepMinutes', 'creditWarnPercent', 'backupRetentionDays']);

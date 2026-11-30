@@ -68,7 +68,10 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -142,7 +145,7 @@ fun TeamSection(vm: AdminVm, canRoles: Boolean, pad: PaddingValues) {
     var temp by remember { mutableStateOf<String?>(null) }
 
     if (rolesData != null && openUser != null) {
-        UserForm(vm, users.firstOrNull { it.s("uid") == openUser }, roles, perms, onTemp = { temp = it }) { openUser = null }
+        UserForm(vm, users.firstOrNull { it.s("uid") == openUser }, roles, perms, pad.calculateBottomPadding(), onTemp = { temp = it }) { openUser = null }
         return
     }
     if (rolesData != null && openRole != null) {
@@ -246,8 +249,9 @@ private fun rolesList(scope: androidx.compose.foundation.lazy.LazyListScope, rol
 }
 
 @Composable
-private fun Input(label: String, value: String, onChange: (String) -> Unit, ltr: Boolean = false, enabled: Boolean = true, phone: Boolean = false) =
+private fun Input(label: String, value: String, onChange: (String) -> Unit, ltr: Boolean = false, enabled: Boolean = true, phone: Boolean = false, hint: String? = null) =
     OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true, enabled = enabled,
+        supportingText = hint?.let { { Text(it) } },
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = if (phone) androidx.compose.ui.text.input.KeyboardType.Phone else if (ltr) androidx.compose.ui.text.input.KeyboardType.Ascii else androidx.compose.ui.text.input.KeyboardType.Text),
         textStyle = if (ltr) MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr) else MaterialTheme.typography.bodyLarge)
 
@@ -265,8 +269,11 @@ private fun ChoiceCard(title: String, subtitle: String, on: Boolean, enabled: Bo
 }
 
 @Composable
-private fun UserForm(vm: AdminVm, u: JsonObject?, roles: List<JsonObject>, perms: List<Triple<String, String, String>>, onTemp: (String) -> Unit, done: () -> Unit) {
+private fun UserForm(vm: AdminVm, u: JsonObject?, roles: List<JsonObject>, perms: List<Triple<String, String, String>>, bottom: androidx.compose.ui.unit.Dp, onTemp: (String) -> Unit, done: () -> Unit) {
     val st by vm.s.collectAsStateWithLifecycle()
+    var pw by remember { mutableStateOf(com.mawred.app.ui.common.PwChoice()) }
+    var created by remember { mutableStateOf<com.mawred.app.ui.common.CreatedAccount?>(null) }
+    created?.let { c -> com.mawred.app.ui.common.CreatedCard(c, "تم إنشاء الحساب", bottom) { vm.clearMsg(); done() }; return }
     var name by rememberSaveable { mutableStateOf(u.s("displayName")) }
     var username by rememberSaveable { mutableStateOf(u.s("username")) }
     var phone by rememberSaveable { mutableStateOf(u.s("phone")) }
@@ -281,8 +288,25 @@ private fun UserForm(vm: AdminVm, u: JsonObject?, roles: List<JsonObject>, perms
     val fromRoles = chosen.flatMap { it.strs("permissions") }.toSet()
     val kinds = chosen.map { it.s("kind") }.toSet()
     val scoped = perms.filter { p -> kinds.any { p.third in (SCOPES[it] ?: emptySet()) } }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { TextButton(done) { Icon(Icons.chevron, null, Modifier.size(18.dp)); Text("كل المستخدمين") } }
+    val body = buildJsonObject {
+        put("displayName", name.trim()); put("username", username.trim()); if (phone.isNotBlank()) put("phone", phone.trim()) else put("phone", JsonNull)
+        putJsonArray("roles") { sel.forEach { add(JsonPrimitive(it)) } }
+        putJsonArray("grant") { grant.forEach { add(JsonPrimitive(it)) } }
+        putJsonArray("deny") { deny.forEach { add(JsonPrimitive(it)) } }
+        if (u == null) { putJsonArray("shopIds") {}; if (pw.manual) { put("password", pw.password); put("mustChange", pw.mustChange) } }
+    }
+    val missing = when { name.isBlank() -> "اكتب الاسم"; username.isBlank() -> "اكتب اسم الدخول"; sel.isEmpty() -> "اختر دوراً واحداً على الأقل"; u == null && !pw.valid -> "كلمة المرور لا تحقق الشروط"; else -> null }
+    val sugg = st.errorDetails?.get("suggestions")?.let { runCatching { it.jsonArray.map { x -> x.jsonPrimitive.content } }.getOrNull() }.orEmpty()
+    com.mawred.app.ui.common.FormScaffold(bottom, error = st.error, actions = {
+        if (u == null) PrimaryButton(if (st.busy) "جارٍ الإنشاء…" else "إنشاء الحساب", {
+            if (missing != null) vm.fail(missing)
+            else vm.act("أُنشئ الحساب", "POST", "/admin/users", body, idem = true, reload = listOf("/admin/users")) { r ->
+                created = com.mawred.app.ui.common.CreatedAccount(username.trim(), r.s("tempPassword").ifBlank { null }, phone.trim().ifBlank { null }, r["phoneLogin"]?.jsonPrimitive?.booleanOrNull ?: true, pw.manual, pw.mustChange)
+            }
+        }, enabled = !st.busy)
+        else PrimaryButton(if (st.busy) "جارٍ الحفظ…" else "حفظ التعديلات", { if (missing != null) vm.fail(missing) else vm.act("حُفظت التعديلات", "PATCH", "/admin/users/${u.s("uid")}", body, reload = listOf("/admin/users")) { vm.clearMsg(); done() } }, enabled = !st.busy)
+    }) {
+        item { TextButton({ vm.clearMsg(); done() }) { Icon(Icons.chevron, null, Modifier.size(18.dp)); Text("كل المستخدمين") } }
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Avatar(initials(name.ifBlank { "؟" }), 56)
@@ -295,10 +319,12 @@ private fun UserForm(vm: AdminVm, u: JsonObject?, roles: List<JsonObject>, perms
         item {
             Block("البيانات الأساسية") {
                 Input("الاسم", name, { name = it })
-                Input("اسم المستخدم (لاتيني)", username, { username = it.trim() }, ltr = true)
-                Input("الهاتف", phone, { phone = it }, ltr = true, phone = true)
+                Input("اسم الدخول", username, { username = it }, hint = "أي اسم بالعربي أو الإنجليزي، مثل: أبو أحمد أو abod@morud.ps")
+                com.mawred.app.ui.common.UsernameSuggestions(sugg) { username = it; vm.clearMsg() }
+                Input("الهاتف (اختياري)", phone, { phone = it }, ltr = true, phone = true, hint = "بأي صيغة، ويمكن تغييره لاحقاً")
             }
         }
+        if (u == null) item { Block("كلمة المرور") { com.mawred.app.ui.common.PasswordChoiceField(pw) { pw = it } } }
         item {
             Block("الدور الوظيفي", "اختر دوراً أو أكثر؛ الصلاحيات تُجمع من كل الأدوار المختارة") {
                 staffRoles.forEach { r ->
@@ -331,19 +357,6 @@ private fun UserForm(vm: AdminVm, u: JsonObject?, roles: List<JsonObject>, perms
                     }
                 }
             }
-        }
-        item {
-            val body = buildJsonObject {
-                put("displayName", name.trim()); put("username", username); if (phone.isNotBlank()) put("phone", phone.trim()) else put("phone", JsonNull)
-                putJsonArray("roles") { sel.forEach { add(JsonPrimitive(it)) } }
-                putJsonArray("grant") { grant.forEach { add(JsonPrimitive(it)) } }
-                putJsonArray("deny") { deny.forEach { add(JsonPrimitive(it)) } }
-                if (u == null) putJsonArray("shopIds") {}
-            }
-            val ok = !st.busy && sel.isNotEmpty() && name.isNotBlank() && username.isNotBlank()
-            if (u == null) PrimaryButton("إنشاء الحساب", { vm.act("أُنشئ الحساب", "POST", "/admin/users", body, idem = true, reload = listOf("/admin/users")) { r -> r.s("tempPassword").takeIf { it.isNotBlank() }?.let(onTemp); done() } }, enabled = ok)
-            else PrimaryButton("حفظ التعديلات", { vm.act("حُفظت التعديلات", "PATCH", "/admin/users/${u.s("uid")}", body, reload = listOf("/admin/users")) { done() } }, enabled = ok)
-            st.error?.let { Text(it, color = Mawred.colors.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
         }
         if (u != null) item {
             val uid = u.s("uid")

@@ -25,7 +25,7 @@ describe('المستخدمون والصلاحيات (SRS 2.4)', () => {
     expect(r.status).toBe(201);
     expect(r.body.tempPassword).toMatch(/^[A-Za-z0-9]{10}$/);
     const u = await w.db.get(`users/${r.body.uid}`);
-    expect(u!.data).toMatchObject({ username: 'sami.orders', phone: '0599000111', mustChangePassword: true, status: 'active', createdBy: 'mgr' });
+    expect(u!.data).toMatchObject({ username: 'Sami.Orders', phone: '0599000111', mustChangePassword: true, status: 'active', createdBy: 'mgr' });
     expect(await w.db.get('logins/u:sami.orders')).not.toBeNull();
     expect(await w.db.get('logins/p:0599000111')).not.toBeNull();
     expect(w.identity.updates.at(-1)).toMatchObject({ uid: r.body.uid, patch: { claims: { rp: ['ov', 'sv'], k: ['staff'] } } });
@@ -54,16 +54,22 @@ describe('المستخدمون والصلاحيات (SRS 2.4)', () => {
     console.error = errLog;
     expect(r.status).toBe(500);
     expect(await w.db.get('logins/u:newone')).toBeNull();
-    expect((await w.call('POST', '/admin/users', { token: T(w, 'own'), headers: H(), body: { displayName: 'x', username: 'a b', roles: ['orders_employee'] } })).body.error.code).toBe('VALIDATION');
-    expect((await w.call('POST', '/admin/users', { token: T(w, 'own'), headers: H(), body: { displayName: 'x', username: 'goodname', phone: '123', roles: ['orders_employee'] } })).body.error.code).toBe('VALIDATION');
-    expect((await w.call('POST', '/admin/users', { token: T(w, 'own'), headers: H(), body: { displayName: 'x', username: 'goodname', email: 'bad@', roles: ['orders_employee'] } })).body.error.code).toBe('VALIDATION');
-    expect((await w.call('POST', '/admin/users', { token: T(w, 'own'), headers: H(), body: { displayName: 'x', username: 'goodname', roles: 'x' } })).body.error.code).toBe('VALIDATION');
-    expect((await w.call('POST', '/admin/users', { token: T(w, 'own'), headers: H(), body: { displayName: 'x', username: 'goodname', roles: ['orders_employee'], expiresAt: -5 } })).body.error.code).toBe('VALIDATION');
+    w.identity.failCreate = false;
+    expect((await w.call('POST', '/admin/users', { token: T(w, 'own'), headers: H(), body: { displayName: 'x', username: 'ab', roles: ['orders_employee'] } })).body.error.code).toBe('VALIDATION');
+    const odd = await w.call('POST', '/admin/users', { token: T(w, 'own'), headers: H(), body: { displayName: 'x', username: 'goodname', phone: '123', roles: ['orders_employee'] } });
+    expect(odd.status).toBe(201);
+    expect(odd.body.phoneLogin).toBe(false);
+    expect((await w.db.get(`users/${odd.body.uid}`))!.data.phone).toBe('123');
+    expect((await w.call('POST', '/admin/users', { token: T(w, 'own'), headers: H(), body: { displayName: 'x', username: 'goodname2', email: 'bad@', roles: ['orders_employee'] } })).body.error.code).toBe('VALIDATION');
+    expect((await w.call('POST', '/admin/users', { token: T(w, 'own'), headers: H(), body: { displayName: 'x', username: 'goodname3', roles: 'x' } })).body.error.code).toBe('VALIDATION');
+    expect((await w.call('POST', '/admin/users', { token: T(w, 'own'), headers: H(), body: { displayName: 'x', username: 'goodname4', roles: ['orders_employee'], expiresAt: -5 } })).body.error.code).toBe('VALIDATION');
     expect((await w.call('POST', '/admin/users', { token: T(w, 'own'), headers: H(), body: { displayName: 'x', username: 'goodname', roles: ['orders_employee'], password: 'weak' } })).body.error.code).toBe('PASSWORD_WEAK');
     w.identity.failCreate = false;
     const withPw = await w.call('POST', '/admin/users', { token: T(w, 'own'), headers: H(), body: { displayName: 'x', username: 'withpw', email: 'w@m.ps', roles: ['orders_employee'], password: 'Strong2026' } });
     expect(withPw.body.tempPassword).toBeNull();
-    expect((await w.db.get(`users/${withPw.body.uid}`))!.data).toMatchObject({ mustChangePassword: false, loginEmail: 'w@m.ps' });
+    expect((await w.db.get(`users/${withPw.body.uid}`))!.data).toMatchObject({ mustChangePassword: true, loginEmail: 'w@m.ps', passwordSetBy: 'own' });
+    const keep = await w.call('POST', '/admin/users', { token: T(w, 'own'), headers: H(), body: { displayName: 'x', username: 'keeppw', roles: ['orders_employee'], password: 'Strong2026', mustChange: false } });
+    expect((await w.db.get(`users/${keep.body.uid}`))!.data.mustChangePassword).toBe(false);
   });
   it('تعديل الأدوار يجدد claims ويلغي الجلسات، وتغيير الهاتف ينقل فهرس الدخول', async () => {
     const w = staffWorld();

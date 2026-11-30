@@ -1,7 +1,7 @@
 import type { Data, Write } from '../../infra/db';
 import { auditWrite, requirePerm, type Ctx } from '../context';
 import { cleanText, fail, json, readJson, type Router } from '../http';
-import { assertGrantable, assertNotLastOwner, claimsFor, createAccountOnce, loginKeys, parseAccount, publicAccount, tempPassword, type AccountInput } from './accounts';
+import { assertGrantable, assertNotLastOwner, claimsFor, createAccountOnce, loginKeys, parseAccount, planKeys, publicAccount, tempPassword, type AccountInput } from './accounts';
 
 async function list(ctx: Ctx) {
   requirePerm(ctx, 'users.manage');
@@ -50,8 +50,13 @@ async function update(ctx: Ctx, p: Record<string, string>) {
   if (isOwner && !roles.includes('super_admin')) await assertNotLastOwner(ctx, uid);
   const accessChanged = ['roles', 'grant', 'deny', 'shopIds'].some((k) => (patch as Data)[k] !== undefined && JSON.stringify((patch as Data)[k]) !== JSON.stringify(before[k]));
   const next = { username: patch.username ?? String(before.username), phone: patch.phone !== undefined ? patch.phone : (before.phone as string | null), email: patch.email !== undefined ? patch.email : (before.email as string | null) };
-  const oldKeys = loginKeys({ username: String(before.username), phone: before.phone as string | null, email: before.email as string | null });
-  const newKeys = loginKeys(next);
+  // المفاتيح القديمة المملوكة لهذا الحساب فقط (الهاتف المكرر قد يكون مفتاح حساب آخر)
+  const oldKeys: string[] = [];
+  for (const k of loginKeys({ username: String(before.username), phone: before.phone as string | null, email: before.email as string | null })) {
+    const d = await ctx.s.db.get(`logins/${k}`);
+    if (d?.data.uid === uid) oldKeys.push(k);
+  }
+  const { keys: newKeys } = await planKeys(ctx, uid, next);
   const changes: Data = { ...patch, updatedAt: ctx.s.now(), updatedBy: actor.uid };
   if (accessChanged) changes.sessionsRevokedAt = ctx.s.now();
   await ctx.s.db.runTransaction(async (tx) => {

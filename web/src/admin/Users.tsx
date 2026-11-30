@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { formatDate } from '../lib/format';
 import { useSession } from '../lib/session';
 import { Icon } from '../ui/Icons';
+import { ApiError } from '../lib/api';
+import { CreatedCard, PasswordChoice, Suggestions, initialPw, pwBody, pwValid, type Created, type PwChoice } from '../ui/Credentials';
 import { Field, Loading, useAction, useLoad } from './kit';
 
 const HOME_LABEL: Record<string, string> = { 'admin.dashboard': 'لوحة المعلومات', 'admin.orders': 'الطلبات', 'admin.finance': 'المالية', 'admin.products': 'المنتجات', 'admin.delivery': 'التوصيل', 'agent.tasks': 'مهام المندوب', 'shop.home': 'واجهة المحل' };
@@ -116,6 +118,9 @@ function UserForm({ user, roles, perms, done }: { user: User | null; roles: Role
   const act = useAction();
   const [f, setF] = useState({ displayName: user?.displayName ?? '', username: user?.username ?? '', phone: user?.phone ?? '', email: user?.email ?? '', roles: user?.roles ?? [], grant: user?.grant ?? [], deny: user?.deny ?? [] });
   const [temp, setTemp] = useState<string | null>(null);
+  const [created, setCreated] = useState<Created | null>(null);
+  const [pw, setPw] = useState<PwChoice>(initialPw);
+  const [sugg, setSugg] = useState<string[]>([]);
   const [reason, setReason] = useState('');
   const staffRoles = roles.filter((r) => r.kind !== 'shop');
   const chosen = roles.filter((r) => f.roles.includes(r.id));
@@ -126,11 +131,24 @@ function UserForm({ user, roles, perms, done }: { user: User | null; roles: Role
   const custom = f.grant.length + f.deny.length;
   const toggleRole = (id: string) => setF((s) => ({ ...s, roles: s.roles.includes(id) ? s.roles.filter((x) => x !== id) : [...s.roles, id] }));
   const setPerm = (id: string, v: 'role' | 'grant' | 'deny') => setF((s) => ({ ...s, grant: v === 'grant' ? [...new Set([...s.grant, id])] : s.grant.filter((x) => x !== id), deny: v === 'deny' ? [...new Set([...s.deny, id])] : s.deny.filter((x) => x !== id) }));
-  const save = () => act.run(async () => {
-    const body = { displayName: f.displayName, username: f.username, phone: f.phone || null, email: f.email || null, roles: f.roles, grant: f.grant, deny: f.deny };
-    if (user) { await api.patch(`/admin/users/${user.uid}`, body); done(); }
-    else { const r = await api.post<{ tempPassword: string | null }>('/admin/users', { ...body, shopIds: [] }, crypto.randomUUID().replace(/-/g, '')); setTemp(r.tempPassword ?? ''); }
-  });
+  const missing = !f.displayName.trim() ? 'name' : !f.username.trim() ? 'username' : f.roles.length === 0 ? 'roles' : !user && !pwValid(pw) ? 'password' : null;
+  const MISSING: Record<string, string> = { name: 'اكتب الاسم', username: 'اكتب اسم الدخول', roles: 'اختر دوراً واحداً على الأقل', password: 'كلمة المرور لا تحقق الشروط' };
+  const save = () => {
+    if (missing) { act.setMsg({ ok: false, text: MISSING[missing]! }); document.getElementById(`uf-${missing}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); return; }
+    setSugg([]);
+    return act.run(async () => {
+      const body = { displayName: f.displayName, username: f.username, phone: f.phone || null, email: f.email || null, roles: f.roles, grant: f.grant, deny: f.deny };
+      try {
+        if (user) { await api.patch(`/admin/users/${user.uid}`, body); done(); return; }
+        const r = await api.post<{ tempPassword: string | null; phoneLogin: boolean }>('/admin/users', { ...body, ...pwBody(pw), shopIds: [] }, crypto.randomUUID().replace(/-/g, ''));
+        setCreated({ username: f.username, tempPassword: r.tempPassword, phoneLogin: r.phoneLogin, phone: f.phone || null, mustChange: pw.mustChange, manual: pw.mode === 'manual' });
+      } catch (e) {
+        if (e instanceof ApiError && Array.isArray(e.details?.suggestions)) setSugg(e.details!.suggestions as string[]);
+        throw e;
+      }
+    });
+  };
+  if (created) return <CreatedCard c={created} title="تم إنشاء الحساب" done={done} />;
   if (temp !== null) return (
     <div className="card done-card">
       <Icon name="check" size={40} />
@@ -152,15 +170,17 @@ function UserForm({ user, roles, perms, done }: { user: User | null; roles: Role
       <section className="card form-block">
         <h3>البيانات الأساسية</h3>
         <div className="two">
-          <Field label="الاسم"><input value={f.displayName} onChange={(e) => setF({ ...f, displayName: e.target.value })} /></Field>
-          <Field label="اسم المستخدم (لاتيني)"><input dir="ltr" autoCapitalize="none" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} /></Field>
-          <Field label="الهاتف"><input dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+          <Field label="الاسم"><input id="uf-name" value={f.displayName} onChange={(e) => setF({ ...f, displayName: e.target.value })} /></Field>
+          <label>اسم الدخول<input id="uf-username" dir="auto" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} placeholder="مثلاً: ahmad أو أبو أحمد أو abod@morud.ps" /><small className="mute">أي اسم بالعربي أو الإنجليزي، يدخل به بدل الهاتف</small></label>
+          <label>الهاتف (اختياري)<input dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="0597857250" /><small className="mute">بأي صيغة، ويمكن تغييره لاحقاً</small></label>
           <Field label="البريد (اختياري)"><input dir="ltr" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
         </div>
+        <Suggestions items={sugg} pick={(u) => { setF({ ...f, username: u }); setSugg([]); }} />
       </section>
+      {!user && <section className="card form-block" id="uf-password"><h3>كلمة المرور</h3><PasswordChoice value={pw} onChange={setPw} /></section>}
 
       <section className="card form-block">
-        <h3>الدور الوظيفي</h3>
+        <h3 id="uf-roles">الدور الوظيفي</h3>
         <p className="mute small">اختر دوراً أو أكثر. الصلاحيات تُجمع من كل الأدوار المختارة.</p>
         <div className="role-picks">{staffRoles.map((r) => (
           <button key={r.id} aria-pressed={f.roles.includes(r.id)} className={`role-pick tap${f.roles.includes(r.id) ? ' on' : ''}`} onClick={() => toggleRole(r.id)} disabled={self && r.id === 'super_admin'}>
@@ -182,8 +202,7 @@ function UserForm({ user, roles, perms, done }: { user: User | null; roles: Role
         </details>
       )}
 
-      {act.view}
-      <div className="sticky-actions"><button className="btn primary block" disabled={act.busy || !f.displayName.trim() || !f.username.trim() || f.roles.length === 0} onClick={() => void save()}>{user ? 'حفظ التعديلات' : 'إنشاء الحساب'}</button></div>
+      <div className="sticky-actions">{act.view}<button className="btn primary block" disabled={act.busy} onClick={() => void save()}>{act.busy ? 'جارٍ الحفظ…' : user ? 'حفظ التعديلات' : 'إنشاء الحساب'}</button></div>
 
       {user && !self && (
         <section className="card form-block danger-zone">

@@ -335,3 +335,13 @@
 ### README العرض (v1.0.0)
 - `web/e2e/showcase.spec.ts` (`SHOWCASE_CATALOG` ملف كتالوج خارج المستودع + `SHOWCASE_IMAGES` مخزن الصور): بناء الإنتاج ببيانات عرض مخترعة ← لقطات. أندرويد: `ScreensShot.kt` (dashboard, help, users, roles, settings). التركيب: `tools/showcase/render.mjs` ← `docs/screenshots/*.webp`.
 - أخطاء كشفتها اللقطات وأُصلحت: قص الكنية في التحية (`shortName` ويب + أندرويد)، سلة الويب بلا تعديل كمية (أُضيف stepper)، فيض المبالغ في بطاقات اللوحة (container query `cqi`)، أسهم الدليل في أندرويد.
+
+## v1.1.0 — الهوية والحسابات
+- `domain/permissions.ts`: `normalizeName` (للمقارنة فقط)، `usernameKey` (أي حروف 3–64 بلا /)، `phoneKey` (059/59/+970/00972/أرقام عربية)، `emailKey`، `loginCandidates` (اسم ← بريد ← هاتف). `loginKey` باقٍ للتوافق وحدود المحاولات.
+- `admin/accounts.ts`: `planKeys(ctx, uid, ids)` مساحة أسماء واحدة: الاسم والبريد فريدان مع `suggestions`، الاسم لا يطابق هاتف/بريد غيره، الهاتف يتكرر ويصبح مفتاح دخول فقط إن كان متاحاً (`phoneLogin`). الهاتف يُحفظ كما كُتب إن لم يُفهم. `password` + `mustChange` (افتراضياً true) و`passwordSetBy`.
+- `users.ts` update و`me.ts` `/me/profile` (GET/PATCH، الهاتف بكلمة المرور الحالية) يحذفان فقط المفاتيح المملوكة.
+- `shops.ts`: الهاتف اختياري.
+- ويب: `ui/Credentials.tsx` (`PasswordChoice`, `Suggestions`, `CreatedCard`)، `ui/Toggle.tsx`، `ProfileCard` في `ui/Security.tsx`.
+- أندرويد: `ui/common/Forms.kt` (`FormScaffold` شريط إجراء ثابت مع imePadding و bottomInset، `PasswordChoiceField`, `UsernameSuggestions`, `CreatedCard`)؛ `UserForm` و`ShopForm` عليه؛ `ProfilePanel` في `SecurityScreen.kt`.
+- سبب «0597857250 مرفوض» الحقيقي: الرقم مسجل لحساب المحل abadla فرفض الخادم الحساب الثاني بـCONFLICT.
+- سبب اختفاء الزر: `UserForm` كان `LazyColumn(PaddingValues(16.dp))` يتجاهل حشوة شريط التنقل، ومعطلاً بصمت حتى اختيار دور؛ وخانة الاسم Ascii وتحذف المسافات.

@@ -18,8 +18,8 @@ function parseShop(b: Data, partial: boolean, canCredit: boolean): Data {
   const has = (k: string) => !partial || b[k] !== undefined;
   if (has('name')) out.name = cleanText(b.name, 100, 'اسم المحل');
   if (has('ownerName')) out.ownerName = cleanText(b.ownerName, 80, 'اسم صاحب المحل');
-  if (has('phone')) out.phone = cleanText(b.phone, 20, 'الهاتف الأساسي');
-  if (has('phoneAlt')) out.phoneAlt = cleanText(b.phoneAlt, 20, 'الهاتف البديل', false);
+  if (has('phone')) out.phone = cleanText(b.phone, 30, 'الهاتف الأساسي', false) || null;
+  if (has('phoneAlt')) out.phoneAlt = cleanText(b.phoneAlt, 30, 'الهاتف البديل', false);
   if (has('region')) out.region = cleanText(b.region, 60, 'المنطقة');
   if (has('city')) out.city = cleanText(b.city, 60, 'المدينة');
   if (has('address')) out.address = cleanText(b.address, 300, 'العنوان التفصيلي');
@@ -117,7 +117,7 @@ async function selfProfile(ctx: Ctx, p: Record<string, string>) {
   const extra = Object.keys(b).filter((k) => !allowed.includes(k));
   if (extra.length) throw fail('FORBIDDEN', 'هذه الحقول تعدّلها الإدارة فقط', { fields: extra });
   const patch: Data = {};
-  if (b.phoneAlt !== undefined) patch.phoneAlt = cleanText(b.phoneAlt, 20, 'الهاتف البديل', false);
+  if (b.phoneAlt !== undefined) patch.phoneAlt = cleanText(b.phoneAlt, 30, 'الهاتف البديل', false);
   if (b.address !== undefined) patch.address = cleanText(b.address, 300, 'العنوان التفصيلي');
   if (b.geo !== undefined) patch.geo = parseGeo(b.geo);
   const cur = await ctx.s.db.get(`shops/${p.id}`);

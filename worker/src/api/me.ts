@@ -1,6 +1,7 @@
 import type { Data, Doc } from '../infra/db';
-import { requireUser, type Ctx } from './context';
-import { fail, json, type Router } from './http';
+import { loginKeys, parseAccount, planKeys } from './admin/accounts';
+import { auditWrite, requireUser, type Ctx } from './context';
+import { fail, json, readJson, type Router } from './http';
 
 const DAY = 86_400_000;
 const OPEN = ['new', 'under_review', 'awaiting_shop_approval', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'on_the_way', 'delivery_failed'];
@@ -53,6 +54,43 @@ async function mine(ctx: Ctx) {
   });
 }
 
+/** بياناتي: الاسم يتغير بحرية، والهاتف يحتاج كلمة المرور الحالية (من سرق جلسة لا يغيّر وسيلة الدخول). */
+async function profile(ctx: Ctx) {
+  const u = requireUser(ctx);
+  const body = await readJson<Data>(ctx.req, 4096);
+  const doc = await ctx.s.db.get(`users/${u.uid}`);
+  if (!doc) throw fail('NOT_FOUND', 'الحساب غير موجود');
+  const patch = parseAccount({ displayName: body.displayName ?? doc.data.displayName, ...(body.phone !== undefined ? { phone: body.phone } : {}) }, true);
+  const phoneChanged = patch.phone !== undefined && patch.phone !== (doc.data.phone ?? null);
+  if (phoneChanged) {
+    const cur = typeof body.currentPassword === 'string' ? body.currentPassword : '';
+    const ok = cur ? await ctx.s.identity.signInWithPassword(String(doc.data.loginEmail), cur).then((r) => r.ok, () => false) : false;
+    if (!ok) throw fail('VALIDATION', 'اكتب كلمة المرور الحالية لتغيير الهاتف', { field: 'currentPassword' });
+  }
+  const oldKeys: string[] = [];
+  for (const k of loginKeys({ username: String(doc.data.username), phone: (doc.data.phone as string | null) ?? null, email: (doc.data.email as string | null) ?? null })) {
+    const d = await ctx.s.db.get(`logins/${k}`);
+    if (d?.data.uid === u.uid) oldKeys.push(k);
+  }
+  const next = { username: String(doc.data.username), phone: patch.phone !== undefined ? patch.phone : ((doc.data.phone as string | null) ?? null), email: (doc.data.email as string | null) ?? null };
+  const { keys, phoneLogin } = await planKeys(ctx, u.uid, next);
+  const changes: Data = { displayName: patch.displayName, ...(phoneChanged ? { phone: next.phone } : {}), updatedAt: ctx.s.now(), updatedBy: u.uid };
+  await ctx.s.db.runTransaction(async (tx) => {
+    for (const k of oldKeys.filter((k) => !keys.includes(k))) tx.write({ kind: 'delete', path: `logins/${k}` });
+    for (const k of keys.filter((k) => !oldKeys.includes(k))) tx.write({ kind: 'create', path: `logins/${k}`, data: { uid: u.uid, loginEmail: doc.data.loginEmail } });
+    tx.write({ kind: 'update', path: `users/${u.uid}`, data: changes });
+    tx.write(auditWrite(ctx, { action: 'users.profile.update', entity: { kind: 'user', id: u.uid }, affectedUserId: u.uid, before: { displayName: doc.data.displayName, phone: doc.data.phone ?? null }, after: changes }));
+  });
+  if (patch.displayName && patch.displayName !== doc.data.displayName) await ctx.s.identity.updateUser(u.uid, { displayName: patch.displayName });
+  return json({ displayName: patch.displayName, phone: next.phone, phoneLogin, username: doc.data.username });
+}
+
+async function profileGet(ctx: Ctx) {
+  const u = requireUser(ctx);
+  const d = (await ctx.s.db.get(`users/${u.uid}`))!.data;
+  return json({ displayName: d.displayName, username: d.username, phone: d.phone ?? null, email: d.email ?? null });
+}
+
 export function meRoutes(r: Router<Ctx>) {
-  r.on('GET', '/me/summary', mine);
+  r.on('GET', '/me/summary', mine).on('GET', '/me/profile', profileGet).on('PATCH', '/me/profile', profile);
 }

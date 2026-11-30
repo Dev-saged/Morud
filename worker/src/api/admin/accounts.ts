@@ -1,4 +1,4 @@
-import { effectivePermissions, loginKey, passwordProblem, ruleClaims, type RoleDef } from '../../domain/permissions';
+import { effectivePermissions, emailKey, passwordProblem, phoneKey, ruleClaims, usernameKey, type RoleDef } from '../../domain/permissions';
 import type { Data, Write } from '../../infra/db';
 import { auditWrite, extraPermissions, idempotencySlot, loadRoles, type AuthUser, type Ctx } from '../context';
 import { ConflictError } from '../../infra/db';
@@ -15,6 +15,8 @@ export interface AccountInput {
   shopIds: string[];
   expiresAt: number | null;
   password?: string;
+  /** حين تختار الإدارة الكلمة: هل يُجبر على تغييرها عند أول دخول (افتراضياً نعم). */
+  mustChange?: boolean;
 }
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -38,19 +40,19 @@ export function parseAccount(body: Data, partial = false): Partial<AccountInput>
   const out: Partial<AccountInput> = {};
   if (!partial || body.displayName !== undefined) out.displayName = cleanText(body.displayName, 80, 'الاسم');
   if (!partial || body.username !== undefined) {
-    const u = cleanText(body.username, 32, 'اسم المستخدم').toLowerCase();
-    if (loginKey(u) !== `u:${u}`) throw fail('VALIDATION', 'اسم المستخدم: 3–32 حرفاً لاتينياً أو أرقاماً أو . _ -', { field: 'username' });
+    const u = cleanText(body.username, 64, 'اسم المستخدم').replace(/\s+/g, ' ');
+    if (!usernameKey(u)) throw fail('VALIDATION', 'اسم المستخدم من 3 إلى 64 حرفاً (عربي أو إنجليزي أو أرقام أو رموز مثل @ . _ -)، بلا /', { field: 'username' });
     out.username = u;
   }
   if (!partial || body.phone !== undefined) {
-    const p = cleanText(body.phone, 20, 'الهاتف', false);
-    const k = p ? loginKey(p) : null;
-    if (p && !k?.startsWith('p:')) throw fail('VALIDATION', 'رقم الهاتف غير صالح', { field: 'phone' });
-    out.phone = k ? k.slice(2) : null;
+    // الهاتف اختياري ويُحفظ كما كُتب؛ يُستخدم للدخول فقط إن كان مفهوماً وغير مستخدم لحساب آخر
+    const p = cleanText(body.phone, 30, 'الهاتف', false).replace(/\s+/g, ' ');
+    const k = phoneKey(p);
+    out.phone = p ? (k ? k.slice(2) : p) : null;
   }
   if (!partial || body.email !== undefined) {
     const e = cleanText(body.email, 120, 'البريد', false).toLowerCase();
-    if (e && loginKey(e) !== `e:${e}`) throw fail('VALIDATION', 'البريد الإلكتروني غير صالح', { field: 'email' });
+    if (e && !emailKey(e)) throw fail('VALIDATION', 'البريد الإلكتروني غير صالح', { field: 'email' });
     out.email = e || null;
   }
   if (!partial || body.roles !== undefined) out.roles = strList(body.roles, 'الأدوار', 10);
@@ -66,6 +68,7 @@ export function parseAccount(body: Data, partial = false): Partial<AccountInput>
     if (typeof body.password !== 'string' || passwordProblem(body.password)) throw fail('PASSWORD_WEAK', 'كلمة المرور يجب أن تكون 8 أحرف على الأقل وتحتوي حرفاً ورقماً');
     out.password = body.password;
   }
+  if (body.mustChange !== undefined) out.mustChange = body.mustChange !== false;
   return out;
 }
 
@@ -85,8 +88,43 @@ export async function assertGrantable(ctx: Ctx, actor: AuthUser, roles: string[]
   return defs;
 }
 
+/** كل المفاتيح الممكنة لحساب (قبل فحص الملكية). */
 export function loginKeys(a: { username: string; phone: string | null; email: string | null }): string[] {
-  return [`u:${a.username}`, ...(a.phone ? [`p:${a.phone}`] : []), ...(a.email ? [`e:${a.email}`] : [])];
+  return [usernameKey(a.username), phoneKey(a.phone), emailKey(a.email)].filter((k): k is string => !!k);
+}
+
+type Ids = { username: string; phone: string | null; email: string | null };
+
+/**
+ * يقرر مفاتيح الدخول الفعلية في مساحة أسماء واحدة:
+ * اسم المستخدم والبريد فريدان (تعارض ← رفض مع اقتراح)، واسم المستخدم لا يطابق هاتف/بريد حساب آخر.
+ * الهاتف يتكرر بحرية بين الحسابات ويصبح مفتاح دخول فقط إن كان متاحاً.
+ */
+export async function planKeys(ctx: Ctx, uid: string | null, a: Ids): Promise<{ keys: string[]; phoneLogin: boolean }> {
+  const other = async (k: string | null) => {
+    if (!k) return false;
+    const d = await ctx.s.db.get(`logins/${k}`);
+    return !!d && d.data.uid !== uid;
+  };
+  const u = usernameKey(a.username)!;
+  if (await other(u)) throw fail('CONFLICT', 'اسم المستخدم مستخدم لحساب آخر', { field: 'username', suggestions: await suggest(ctx, a.username) });
+  if ((await other(phoneKey(a.username))) || (await other(emailKey(a.username)))) throw fail('CONFLICT', 'اسم المستخدم يطابق هاتف أو بريد حساب آخر', { field: 'username', suggestions: await suggest(ctx, a.username) });
+  const e = emailKey(a.email);
+  if (await other(e)) throw fail('CONFLICT', 'البريد مستخدم لحساب آخر', { field: 'email' });
+  const p = phoneKey(a.phone);
+  const phoneLogin = !!p && !(await other(p)) && !(await other(usernameKey(p.slice(2))));
+  return { keys: [u, ...(e ? [e] : []), ...(phoneLogin ? [p!] : [])], phoneLogin };
+}
+
+async function suggest(ctx: Ctx, base: string): Promise<string[]> {
+  const b = base.trim().replace(/\s+/g, '.');
+  const out: string[] = [];
+  for (const c of [`${b}2`, `${b}3`, `${b}.${new Date(ctx.s.now()).getFullYear() % 100}`, `${b}_1`]) {
+    const k = usernameKey(c);
+    if (k && !(await ctx.s.db.get(`logins/${k}`))) out.push(c);
+    if (out.length === 3) break;
+  }
+  return out;
 }
 
 export async function claimsFor(ctx: Ctx, d: { roles: string[]; grant: string[]; deny: string[]; shopIds: string[] }) {
@@ -119,31 +157,30 @@ export async function createAccountOnce(ctx: Ctx, route: string, a: AccountInput
  * ينشئ حساباً كاملاً: Firebase Auth + وثيقة المستخدم + فهارس الدخول (فريدة) + تدقيق، في معاملة واحدة.
  * إن فشلت المعاملة يُحذف حساب Firebase كي لا يبقى يتيماً.
  */
-export async function createAccount(ctx: Ctx, a: AccountInput, extraWrites: (uid: string) => Write[] = () => []): Promise<{ uid: string; tempPassword: string | null }> {
+export async function createAccount(ctx: Ctx, a: AccountInput, extraWrites: (uid: string) => Write[] = () => []): Promise<{ uid: string; tempPassword: string | null; phoneLogin: boolean; mustChangePassword: boolean }> {
   const uid = ctx.s.id();
   const password = a.password ?? tempPassword();
   const loginEmail = a.email ?? `u${uid}@login.mawred`;
-  const keys = loginKeys(a);
-  for (const k of keys) if (await ctx.s.db.get(`logins/${k}`)) throw fail('CONFLICT', 'اسم المستخدم أو الهاتف أو البريد مستخدم مسبقاً', { key: k.slice(0, 1) });
+  const { keys, phoneLogin } = await planKeys(ctx, null, a);
   await ctx.s.identity.createUser(uid, loginEmail, password, a.displayName);
   try {
     const data: Data = {
       displayName: a.displayName, username: a.username, phone: a.phone, email: a.email, loginEmail, status: 'active',
       roles: a.roles, grant: a.grant, deny: a.deny, shopIds: a.shopIds, expiresAt: a.expiresAt, sessionsRevokedAt: null,
-      mustChangePassword: !a.password, createdAt: ctx.s.now(), createdBy: ctx.user?.uid ?? 'system',
+      mustChangePassword: a.password ? a.mustChange !== false : true, passwordSetBy: a.password ? (ctx.user?.uid ?? 'system') : null, createdAt: ctx.s.now(), createdBy: ctx.user?.uid ?? 'system',
     };
     await ctx.s.db.runTransaction(async (tx) => {
       tx.write({ kind: 'create', path: `users/${uid}`, data });
       for (const k of keys) tx.write({ kind: 'create', path: `logins/${k}`, data: { uid, loginEmail } });
       for (const w of extraWrites(uid)) tx.write(w);
-      tx.write(auditWrite(ctx, { action: 'users.create', entity: { kind: 'user', id: uid }, affectedUserId: uid, after: { ...data, loginEmail: undefined } }));
+      tx.write(auditWrite(ctx, { action: 'users.create', entity: { kind: 'user', id: uid }, affectedUserId: uid, after: { ...data, loginEmail: undefined, passwordChosenByAdmin: !!a.password } }));
     });
     await ctx.s.identity.updateUser(uid, { claims: await claimsFor(ctx, a) });
   } catch (e) {
     await ctx.s.identity.deleteUser(uid).catch(() => undefined);
     throw e;
   }
-  return { uid, tempPassword: a.password ? null : password };
+  return { uid, tempPassword: a.password ? null : password, phoneLogin, mustChangePassword: a.password ? a.mustChange !== false : true };
 }
 
 /** يمنع ترك النظام بلا مالك نشط. */

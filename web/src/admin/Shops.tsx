@@ -4,6 +4,8 @@ import { formatMoney } from '../lib/format';
 import { useSession } from '../lib/session';
 import { openPrintable } from '../lib/print';
 import { Icon } from '../ui/Icons';
+import { ApiError } from '../lib/api';
+import { CreatedCard, PasswordChoice, Suggestions, initialPw, pwBody, pwValid, type Created, type PwChoice } from '../ui/Credentials';
 import { Field, fromAgorot, Loading, toAgorot, useAction, useLoad } from './kit';
 
 type Shop = { id: string; name: string; ownerName: string; phone: string; phoneAlt?: string; region: string; city: string; address: string; status: string; balance: number; paymentTerms?: string[]; credit?: { enabled: boolean; limit: number }; adminNotes?: string; allowMemberManagement?: boolean };
@@ -35,7 +37,7 @@ export function Shops({ focus = {} }: { focus?: Focus }) {
 
 function ShopFields({ f, set }: { f: Record<string, string>; set: (k: string, v: string) => void }) {
   return <div className="two">
-    {([['name', 'اسم المحل'], ['ownerName', 'اسم صاحب المحل'], ['phone', 'الهاتف الأساسي'], ['phoneAlt', 'هاتف بديل'], ['region', 'المنطقة'], ['city', 'المدينة'], ['address', 'العنوان التفصيلي']] as const).map(([k, l]) =>
+    {([['name', 'اسم المحل'], ['ownerName', 'اسم صاحب المحل'], ['phone', 'الهاتف (اختياري)'], ['phoneAlt', 'هاتف بديل (اختياري)'], ['region', 'المنطقة'], ['city', 'المدينة'], ['address', 'العنوان التفصيلي']] as const).map(([k, l]) =>
       <Field key={k} label={l}><input value={f[k] ?? ''} onChange={(e) => set(k, e.target.value)} {...(k.startsWith('phone') ? { inputMode: 'tel' as const, dir: 'ltr' } : {})} /></Field>)}
   </div>;
 }
@@ -45,29 +47,42 @@ function ShopForm({ done }: { done: () => void }) {
   const act = useAction();
   const [f, setF] = useState<Record<string, string>>({ username: '' });
   const [credit, setCredit] = useState({ enabled: false, limit: '0' });
-  const [result, setResult] = useState<{ tempPassword: string | null; username: string } | null>(null);
+  const [result, setResult] = useState<Created | null>(null);
+  const [pw, setPw] = useState<PwChoice>(initialPw);
+  const [sugg, setSugg] = useState<string[]>([]);
   const set = (k: string, v: string) => setF((s) => ({ ...s, [k]: v }));
-  if (result) return <div className="card"><h2>تم إنشاء المحل وحساب صاحبه</h2>
-    <p>اسم الدخول: <b className="num">{result.username}</b> أو رقم الهاتف</p>
-    {result.tempPassword && <p className="notice">كلمة المرور المؤقتة (تظهر مرة واحدة): <b className="num">{result.tempPassword}</b><br />سيُطلب من صاحب المحل تغييرها عند أول دخول.</p>}
-    <button className="btn primary" onClick={done}>تم</button></div>;
-  const save = () => act.run(async () => {
-    const body: Record<string, unknown> = { name: f.name, ownerName: f.ownerName, phone: f.phone, phoneAlt: f.phoneAlt, region: f.region, city: f.city, address: f.address, adminNotes: f.adminNotes, owner: { username: f.username } };
-    if (can('shops.credit.manage')) { body.paymentTerms = credit.enabled ? ['cash', 'credit'] : ['cash']; body.credit = { enabled: credit.enabled, limit: toAgorot(credit.limit) }; }
-    const r = await api.post<{ tempPassword: string | null }>('/admin/shops', body, crypto.randomUUID().replace(/-/g, ''));
-    setResult({ tempPassword: r.tempPassword, username: f.username! });
-  });
+  if (result) return <CreatedCard c={result} title="تم إنشاء المحل وحساب صاحبه" done={done} />;
+  const need: Array<[string, string]> = [['name', 'اسم المحل'], ['ownerName', 'اسم صاحب المحل'], ['region', 'المنطقة'], ['city', 'المدينة'], ['address', 'العنوان التفصيلي'], ['username', 'اسم الدخول']];
+  const save = () => {
+    const miss = need.find(([k]) => !(f[k] ?? '').trim());
+    if (miss) { act.setMsg({ ok: false, text: `اكتب ${miss[1]}` }); return; }
+    if (!pwValid(pw)) { act.setMsg({ ok: false, text: 'كلمة المرور لا تحقق الشروط' }); return; }
+    setSugg([]);
+    return act.run(async () => {
+      const body: Record<string, unknown> = { name: f.name, ownerName: f.ownerName, phone: f.phone || null, phoneAlt: f.phoneAlt, region: f.region, city: f.city, address: f.address, adminNotes: f.adminNotes, owner: { username: f.username, ...pwBody(pw) } };
+      if (can('shops.credit.manage')) { body.paymentTerms = credit.enabled ? ['cash', 'credit'] : ['cash']; body.credit = { enabled: credit.enabled, limit: toAgorot(credit.limit) }; }
+      try {
+        const r = await api.post<{ tempPassword: string | null; phoneLogin: boolean }>('/admin/shops', body, crypto.randomUUID().replace(/-/g, ''));
+        setResult({ username: f.username!, tempPassword: r.tempPassword, phoneLogin: r.phoneLogin, phone: f.phone || null, mustChange: pw.mustChange, manual: pw.mode === 'manual' });
+      } catch (e) {
+        if (e instanceof ApiError && Array.isArray(e.details?.suggestions)) setSugg(e.details!.suggestions as string[]);
+        throw e;
+      }
+    });
+  };
   return (
     <div className="card">
       <button className="link" onClick={done}><Icon name="chevron" flip /> المحلات</button>
       <h2>محل جديد</h2>
       <ShopFields f={f} set={set} />
-      <Field label="اسم المستخدم لصاحب المحل (لاتيني)"><input dir="ltr" value={f.username} onChange={(e) => set('username', e.target.value)} /></Field>
+      <h3>حساب صاحب المحل</h3>
+      <label>اسم الدخول<input dir="auto" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={f.username} onChange={(e) => set('username', e.target.value)} placeholder="مثلاً: النور أو alnoor" /><small className="mute">أي اسم بالعربي أو الإنجليزي</small></label>
+      <Suggestions items={sugg} pick={(u) => { set('username', u); setSugg([]); }} />
+      <PasswordChoice value={pw} onChange={setPw} />
       <Field label="ملاحظات إدارية (لا يراها المحل)"><textarea rows={2} value={f.adminNotes ?? ''} onChange={(e) => set('adminNotes', e.target.value)} /></Field>
       {can('shops.credit.manage') && <div className="row"><label className="row"><input type="checkbox" style={{ width: 'auto' }} checked={credit.enabled} onChange={(e) => setCredit({ ...credit, enabled: e.target.checked })} />يسمح بالآجل</label>
         {credit.enabled && <Field label="الحد الائتماني (₪)"><input inputMode="decimal" value={credit.limit} onChange={(e) => setCredit({ ...credit, limit: e.target.value })} /></Field>}</div>}
-      {act.view}
-      <button className="btn primary" disabled={act.busy} onClick={() => void save()}>إنشاء المحل</button>
+      <div className="sticky-actions">{act.view}<button className="btn primary block" disabled={act.busy} onClick={() => void save()}>{act.busy ? 'جارٍ الإنشاء…' : 'إنشاء المحل'}</button></div>
     </div>
   );
 }

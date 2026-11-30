@@ -5,14 +5,15 @@ import { loginKey, passwordProblem, ruleClaims } from '../src/domain/permissions
 describe('أدوات الصلاحيات والدخول', () => {
   it('توحيد معرّف الدخول', () => {
     expect(loginKey(' Ahmed@Mawred.PS ')).toBe('e:ahmed@mawred.ps');
-    expect(loginKey('bad@')).toBeNull();
+    expect(loginKey('bad@')).toBe('u:bad@');
     expect(loginKey('0599123456')).toBe('p:0599123456');
     expect(loginKey('+972 59 912 3456')).toBe('p:0599123456');
     expect(loginKey('00970599123456')).toBe('p:0599123456');
     expect(loginKey('٠٥٩٩١٢٣٤٥٦')).toBe('p:0599123456');
-    expect(loginKey('123456789012345')).toBeNull();
+    expect(loginKey('123456789012345')).toBe('u:123456789012345');
     expect(loginKey('Abu_Ali.2')).toBe('u:abu_ali.2');
     expect(loginKey('ab')).toBeNull();
+    expect(loginKey('597857250')).toBe('p:0597857250');
     expect(loginKey('')).toBeNull();
     expect(loginKey('x'.repeat(121))).toBeNull();
   });

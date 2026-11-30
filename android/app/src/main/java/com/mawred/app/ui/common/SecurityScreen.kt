@@ -44,10 +44,53 @@ fun AccountSecurity(vm: SecurityViewModel) {
         available = runCatching { (vm.api.get("/auth/me")["user"] as kotlinx.serialization.json.JsonObject)["mfaAvailable"]?.jsonPrimitive?.content == "true" }.getOrDefault(false)
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ProfilePanel(vm)
         PasswordPanel(vm)
         if (available) SecurityPanel(vm.api)
     }
 }
+
+/** بياناتي: الاسم بحرية، والهاتف بكلمة المرور الحالية. */
+@Composable
+private fun ProfilePanel(vm: SecurityViewModel) {
+    val scope = rememberCoroutineScope()
+    var loaded by remember { mutableStateOf<kotlinx.serialization.json.JsonObject?>(null) }
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var cur by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        runCatching { vm.api.get("/me/profile") }.getOrNull()?.let { loaded = it; name = it.str("displayName"); phone = it.str("phone") }
+    }
+    val p = loaded ?: return
+    val phoneChanged = phone.trim() != p.str("phone")
+    val dirty = phoneChanged || name.trim() != p.str("displayName")
+    Panel("بياناتي", null) {
+        OutlinedTextField(p.str("username"), {}, Modifier.fillMaxWidth(), label = { Text("اسم الدخول") }, singleLine = true, readOnly = true, supportingText = { Text("تغيّره الإدارة عند الحاجة") })
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("الاسم") }, singleLine = true)
+        OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("الهاتف (اختياري)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+        if (phoneChanged) OutlinedTextField(cur, { cur = it }, Modifier.fillMaxWidth(), label = { Text("كلمة المرور الحالية لتأكيد تغيير الهاتف") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+        PrimaryButton(if (busy) "جارٍ الحفظ…" else "حفظ بياناتي", {
+            scope.launch {
+                busy = true; err = null; msg = null
+                try {
+                    val r = vm.api.request("PATCH", "/me/profile", buildJsonObject {
+                        put("displayName", name.trim())
+                        if (phoneChanged) { if (phone.isBlank()) put("phone", kotlinx.serialization.json.JsonNull) else put("phone", phone.trim()); put("currentPassword", cur) }
+                    })
+                    loaded = r; name = r.str("displayName"); phone = r.str("phone"); cur = ""
+                    msg = if (r.str("phone").isNotBlank() && r["phoneLogin"]?.jsonPrimitive?.content == "false") "حُفظت بياناتك. الهاتف للتواصل فقط ولن يُستخدم للدخول." else "حُفظت بياناتك"
+                } catch (e: ApiException) { err = e.message } finally { busy = false }
+            }
+        }, Modifier.fillMaxWidth(), enabled = !busy && dirty && name.isNotBlank() && (!phoneChanged || cur.isNotEmpty()))
+        msg?.let { Text(it, color = Mawred.colors.ok) }
+        ErrorText(err)
+    }
+}
+
+private fun kotlinx.serialization.json.JsonObject.str(k: String) = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
 
 @Composable
 private fun PasswordPanel(vm: SecurityViewModel) {

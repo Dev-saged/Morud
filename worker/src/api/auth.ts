@@ -1,5 +1,5 @@
 import { issueTicket, mfaEnabled, mfaFeature, redeemTicket } from './mfa';
-import { loginKey, passwordProblem, ruleClaims } from '../domain/permissions';
+import { loginCandidates, loginKey, passwordProblem, ruleClaims } from '../domain/permissions';
 import { auditWrite, buildUser, requireUser, userFromDoc, type AuthUser, type Ctx } from './context';
 import { cleanText, fail, json, readJson, type Router } from './http';
 
@@ -29,7 +29,8 @@ async function login(ctx: Ctx): Promise<Response> {
     throw fail('INVALID_CREDENTIALS', GENERIC);
   };
   if (!key) return deny('bad_identifier');
-  const map = await db.get(`logins/${key}`);
+  let map = null;
+  for (const k of loginCandidates(identifier)) if ((map = await db.get(`logins/${k}`))) break;
   if (!map) return deny('unknown');
   const r = await identity.signInWithPassword(String(map.data.loginEmail), password);
   if (!r.ok) {
@@ -116,7 +117,8 @@ async function forgot(ctx: Ctx) {
   if (await ctx.s.ipLimiter.blocked(ctx.ip)) return ok;
   await ctx.s.ipLimiter.hit(ctx.ip);
   if (!key) return ok;
-  const map = await ctx.s.db.get(`logins/${key}`);
+  let map = null;
+  for (const k of loginCandidates(String(body.identifier))) if ((map = await ctx.s.db.get(`logins/${k}`))) break;
   if (!map) return ok;
   const user = await ctx.s.db.get(`users/${map.data.uid}`);
   if (!user || user.data.status !== 'active') return ok;

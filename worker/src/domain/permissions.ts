@@ -74,15 +74,49 @@ export function passwordProblem(pw: string): string | null {
   return null;
 }
 
-/** توحيد معرّف الدخول: بريد، هاتف (059… أو +970/972)، أو اسم مستخدم. */
+/** أرقام عربية/فارسية ← لاتينية. */
+export const westernDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+
+/** توحيد الاسم للمقارنة فقط (يُعرض كما كُتب): حروف صغيرة، أرقام لاتينية، الهمزات والتاء والياء، بلا تشكيل ولا مسافات زائدة. */
+export function normalizeName(raw: string): string {
+  return westernDigits(raw.normalize('NFKC')).toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ').trim();
+}
+
+/** اسم المستخدم: أي حروف وأرقام ورموز مقروءة، 3–64. ما يُكتب في خانة اسم المستخدم اسمُ مستخدم حتى لو فيه @. */
+export function usernameKey(raw: string): string | null {
+  const n = normalizeName(raw);
+  if (n.length < 3 || n.length > 64 || /[\/\\\u0000-\u001f\u007f]/.test(n)) return null;
+  return `u:${n}`;
+}
+
+/** الهاتف للدخول: 059…، 59…، +970/+972، 00970، بمسافات أو أرقام عربية. غير المفهوم يُحفظ للتواصل فقط. */
+export function phoneKey(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const digits = westernDigits(raw).replace(/[\s()+.\-]/g, '');
+  if (!/^\d{7,15}$/.test(digits)) return null;
+  let local = digits.replace(/^(00)?(970|972)/, '0');
+  if (/^5\d{8}$/.test(local)) local = `0${local}`;
+  return /^0\d{8,9}$/.test(local) ? `p:${local}` : null;
+}
+
+export function emailKey(raw: string | null | undefined): string | null {
+  const s = (raw ?? '').trim().toLowerCase();
+  return s && s.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? `e:${s}` : null;
+}
+
+/** مفاتيح محاولة الدخول بالترتيب: اسم المستخدم، ثم البريد، ثم الهاتف. */
+export function loginCandidates(identifier: string): string[] {
+  const s = identifier.trim();
+  if (!s || s.length > 120) return [];
+  return [...new Set([usernameKey(s), emailKey(s), phoneKey(s)].filter((k): k is string => !!k))];
+}
+
+/** المفتاح الأساسي لمعرّف (للتوافق ولحدود المحاولات): البريد الصالح ثم الهاتف ثم اسم المستخدم. */
 export function loginKey(identifier: string): string | null {
-  const s = identifier.trim().toLowerCase().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+  const s = identifier.trim();
   if (!s || s.length > 120) return null;
-  if (s.includes('@')) return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? `e:${s}` : null;
-  const digits = s.replace(/[\s()+-]/g, '');
-  if (/^\d{9,15}$/.test(digits)) {
-    const local = digits.replace(/^(00)?(970|972)/, '0');
-    return /^0\d{8,9}$/.test(local) ? `p:${local}` : null;
-  }
-  return /^[a-z0-9._-]{3,32}$/.test(s) ? `u:${s}` : null;
+  if (s.includes('@') && emailKey(s)) return emailKey(s);
+  return phoneKey(s) ?? usernameKey(s);
 }

@@ -75,14 +75,42 @@ describe('لوحة الإدارة الشاملة', () => {
     const u = userEvent.setup();
     await u.click(await screen.findByRole('button', { name: 'المحلات' }));
     await u.click(await screen.findByRole('button', { name: 'محل جديد' }));
-    for (const [l, v] of [['اسم المحل', 'بقالة الأمل'], ['اسم صاحب المحل', 'أبو سامي'], ['الهاتف الأساسي', '0599111222'], ['المنطقة', 'الوسطى'], ['المدينة', 'دير البلح'], ['العنوان التفصيلي', 'شارع البحر'], ['اسم المستخدم لصاحب المحل (لاتيني)', 'amal']] as const) await u.type(screen.getByLabelText(l), v);
+    for (const [l, v] of [['اسم المحل', 'بقالة الأمل'], ['اسم صاحب المحل', 'أبو سامي'], ['الهاتف (اختياري)', '0597857250'], ['المنطقة', 'الوسطى'], ['المدينة', 'دير البلح'], ['العنوان التفصيلي', 'شارع البحر']] as const) await u.type(screen.getByLabelText(l), v);
+    await u.type(screen.getByLabelText(/^اسم الدخول/), 'amal@morud.ps');
     await u.click(screen.getByRole('checkbox', { name: 'يسمح بالآجل' }));
     await u.clear(screen.getByLabelText('الحد الائتماني (₪)'));
     await u.type(screen.getByLabelText('الحد الائتماني (₪)'), '1500');
     await u.click(screen.getByRole('button', { name: 'إنشاء المحل' }));
     expect(await screen.findByText('Ab3kq9Zt2m')).toBeTruthy();
     const b = body(calls.find(([p, i]) => p === '/admin/shops' && i?.method === 'POST')![1]);
-    expect(b).toMatchObject({ name: 'بقالة الأمل', owner: { username: 'amal' }, credit: { enabled: true, limit: 150000 }, paymentTerms: ['cash', 'credit'] });
+    expect(b).toMatchObject({ name: 'بقالة الأمل', phone: '0597857250', owner: { username: 'amal@morud.ps' }, credit: { enabled: true, limit: 150000 }, paymentTerms: ['cash', 'credit'] });
+    expect(b.owner.password).toBeUndefined();
+  });
+  it('إنشاء مستخدم بكلمة يختارها المدير، وتعارض الاسم يعرض أسماء متاحة', async () => {
+    let n = 0;
+    const { calls } = mount({
+      'GET /auth/me': () => json({ user: { ...owner, home: 'admin.users' } }), 'GET /dashboard/summary': () => json(summary),
+      'GET /admin/users': () => json({ users: [] }),
+      'GET /admin/roles': () => json({ roles: [{ id: 'orders_employee', label: 'موظف طلبات', kind: 'staff', home: 'admin.orders', permissions: ['orders.view'] }], permissions: [] }),
+      'POST /admin/users': () => (++n === 1 ? json({ error: { code: 'CONFLICT', message: 'اسم المستخدم مستخدم لحساب آخر', details: { field: 'username', suggestions: ['أبو صالح2'] } } }, 409) : json({ uid: 'u1', tempPassword: null, phoneLogin: false }, 201)),
+    }, true);
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: /مستخدم جديد/ }));
+    await u.type(screen.getByLabelText('الاسم'), 'أبو صالح');
+    await u.type(screen.getByLabelText(/^اسم الدخول/), 'أبو صالح');
+    await u.type(screen.getByLabelText(/^الهاتف/), '0597857250');
+    await u.click(screen.getByRole('button', { name: 'إنشاء الحساب' }));
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'اختر دوراً واحداً على الأقل');
+    await u.click(screen.getByRole('button', { name: /موظف طلبات/ }));
+    await u.click(screen.getByRole('radio', { name: 'أكتبها بنفسي' }));
+    await u.type(screen.getByLabelText('كلمة المرور', { selector: 'input' }), 'Gaza2026x');
+    await u.click(screen.getByRole('button', { name: 'إنشاء الحساب' }));
+    await u.click(await screen.findByRole('button', { name: 'أبو صالح2' }));
+    await u.click(screen.getByRole('button', { name: 'إنشاء الحساب' }));
+    expect(await screen.findByText('تم إنشاء الحساب')).toBeTruthy();
+    expect(screen.getByText(/لن يُستخدم للدخول/)).toBeTruthy();
+    const posts = calls.filter(([p, i]) => p === '/admin/users' && i?.method === 'POST').map(([, i]) => body(i));
+    expect(posts[1]).toMatchObject({ username: 'أبو صالح2', phone: '0597857250', password: 'Gaza2026x', mustChange: true, roles: ['orders_employee'] });
   });
   it('تسجيل دفعة: مبلغ صحيح بالأغورة، مفتاح جديد بعد النجاح', async () => {
     const { calls } = mount({
