@@ -4,7 +4,7 @@
 
 <!-- repomap:auto:start (tools/repomap.py — لا تعدّل يدوياً) -->
 ## Code index (auto)
-> 338 ملفاً · 57518 سطراً. للتفاصيل: Grep باسم الرمز ثم Read بنطاق أسطر، لا تقرأ الملفات الكبيرة كاملة.
+> 338 ملفاً · 57523 سطراً. للتفاصيل: Grep باسم الرمز ثم Read بنطاق أسطر، لا تقرأ الملفات الكبيرة كاملة.
 > الأكبر: package-lock.json 10735 · seed.json 4151 · package-lock.json 3875 · package-lock.json 3583 · SRS.md 1687 · photo_credits.json 1252 · credits.json 1252 · AdminMore.kt 682
 
 ### ./
@@ -222,7 +222,7 @@
 - design.test.mjs (39): oklchToLinear, lum, ratio
 - spec.test.mjs (164): load, role, has
 ### tools/
-- repomap.py (146): files, symbols, build, main
+- repomap.py (151): files, symbols, build, main
 ### tools/showcase/
 - base.css (26)
 - hero.html (23)
